@@ -46,7 +46,7 @@ export default {
       if (!isAuth) KINDS.forEach(k => { d[k] = d[k].map(x => { const y = { ...x }; PRIVATE.forEach(f => delete y[f]); return y; }); });
       return json({ ...d, editor: isAuth });
     }
-    if (p === "/api/auth") return isAuth ? json({ ok: true }) : json({ ok: false }, 401);
+    if (p === "/api/auth") return isAuth ? json({ ok: true }) : json({ ok: false, configured: !!env.EDIT_PASSWORD }, 401);
 
     if (p.startsWith("/photo/") && request.method === "GET") {
       const id = p.slice(7);
