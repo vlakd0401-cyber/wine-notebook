@@ -4,5 +4,5 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/photo/*"] },
-  "kv_namespaces": [{ "binding": "WINE", "id": "KV_NAMESPACE_ID" }]
+  "kv_namespaces": [{ "binding": "WINE", "id": "de75d97b8e5a436786d8003a500e904b" }]
 }
