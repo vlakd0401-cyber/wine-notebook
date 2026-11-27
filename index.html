@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%237b1e3a%22/%3E%3Cpath d=%22M11 6h10c0 6-2 10-5 10s-5-4-5-10zM16 16v8M11 25h10%22 stroke=%22white%22 stroke-width=%222.2%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
+<title>와인 수첩</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;800&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: 셀러 장부처럼 한 줄씩 읽히는 목록 + 상단 탭, 한 손으로 쓰는 모바일 우선 */
+:root{
+  --bg:#f5f4f6; --surface:#ffffff; --ink:#1d1a20; --ink-2:#6c6672; --line:#e4e1e7;
+  --claret:#7b1e3a; --claret-soft:#f6e7ec; --gold:#9a6a12; --gold-soft:#f8efdc; --green:#2f7a4b; --green-soft:#e5f2e9; --muted-soft:#efedf1;
+  --f-display:'Noto Serif KR',serif; --f-body:'IBM Plex Sans KR',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif; --f-num:'IBM Plex Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141216;--surface:#1e1b21;--ink:#efecf1;--ink-2:#a39daa;--line:#322e37;--claret:#e07a98;--claret-soft:#3a1d27;--gold:#e0b25c;--gold-soft:#3a2f1a;--green:#6cc58d;--green-soft:#1c3324;--muted-soft:#2a262e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141216;--surface:#1e1b21;--ink:#efecf1;--ink-2:#a39daa;--line:#322e37;--claret:#e07a98;--claret-soft:#3a1d27;--gold:#e0b25c;--gold-soft:#3a2f1a;--green:#6cc58d;--green-soft:#1c3324;--muted-soft:#2a262e;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:860px;margin:0 auto;padding-block:20px 96px;display:flex;flex-direction:column;gap:16px}
+header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--f-display);font-weight:800;font-size:28px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.stats{display:flex;gap:18px;font-size:13px;color:var(--ink-2)}
+.stats b{display:block;font-family:var(--f-num);font-size:18px;color:var(--ink);font-weight:500}
+nav.tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;overflow-x:auto}
+nav.tabs a{flex:1 0 auto;text-align:center;text-decoration:none;color:var(--ink-2);font-weight:600;font-size:14px;padding:8px 12px;border-radius:9px;white-space:nowrap}
+nav.tabs a[aria-current="page"]{background:var(--claret);color:#fff}
+:root[data-theme="dark"] nav.tabs a[aria-current="page"]{color:#1e1b21}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) nav.tabs a[aria-current="page"]{color:#1e1b21}}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font:inherit;font-size:13px;font-weight:500;padding:5px 11px;border-radius:999px;cursor:pointer}
+.chip[aria-pressed="true"]{border-color:var(--claret);color:var(--claret);background:var(--claret-soft)}
+input.search{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:14px;padding:14px 16px;border-top:1px solid var(--line);align-items:start}
+.row:first-child{border-top:0}
+.thumb{width:56px;height:72px;border-radius:8px;background:var(--muted-soft);object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--ink-2);font-size:11px;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.style-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:1px;border:1px solid rgba(0,0,0,.1)}
+.nm{font-weight:700;font-size:15.5px;line-height:1.4}
+.nm .vt{font-family:var(--f-num);font-weight:500;color:var(--claret);margin-left:6px}
+.sub{font-size:13px;color:var(--ink-2)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px}
+.pill{border-radius:6px;padding:1px 7px;font-weight:600;background:var(--muted-soft);color:var(--ink-2)}
+.pill.ready{background:var(--green-soft);color:var(--green)} .pill.wait{background:var(--gold-soft);color:var(--gold)} .pill.past{background:var(--claret-soft);color:var(--claret)} .pill.ex{background:var(--gold-soft);color:var(--gold)}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.qty{font-family:var(--f-num);font-size:20px;line-height:1}
+.qty small{font-family:var(--f-body);font-size:11px;color:var(--ink-2);margin-left:2px}
+.score{font-family:var(--f-num);font-size:22px;color:var(--claret);line-height:1}
+.score small{font-size:12px;color:var(--ink-2)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.btn{appearance:none;font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:5px 10px;border-radius:8px;cursor:pointer}
+.btn.primary{background:var(--claret);border-color:var(--claret);color:#fff}
+.btn.danger{color:var(--claret)}
+.window{margin-top:8px;max-width:320px}
+.wtrack{position:relative;height:6px;background:var(--muted-soft);border-radius:4px}
+.wfill{position:absolute;top:0;bottom:0;background:var(--green);opacity:.55;border-radius:4px}
+.wnow{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink)}
+.wlab{display:flex;justify-content:space-between;font-family:var(--f-num);font-size:11px;color:var(--ink-2);margin-top:2px}
+.note-text{margin:6px 0 0;font-size:14px;line-height:1.7;white-space:pre-wrap}
+.empty{padding:28px 20px;text-align:center;color:var(--ink-2);font-size:14px}
+.empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
+.status{font-size:12.5px;color:var(--ink-2)}
+.status.warn{color:var(--claret)}
+.fab{position:fixed;right:max(18px,calc(env(safe-area-inset-right,0px) + 18px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);appearance:none;border:0;background:var(--claret);color:#fff;font:inherit;font-weight:700;font-size:15px;padding:13px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer;z-index:5}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.panel h2{font-family:var(--f-display);font-size:17px;margin:0 0 10px}
+.brow{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.brow .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btrack{height:8px;background:var(--muted-soft);border-radius:5px;overflow:hidden}
+.bfill{height:100%;background:var(--claret);border-radius:5px}
+.brow .v{font-family:var(--f-num);text-align:right}
+.brow .n{color:var(--ink-2);font-size:11px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi span{font-size:12px;color:var(--ink-2)} .kpi b{display:block;font-family:var(--f-num);font-weight:500;font-size:22px}
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 40px);background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgba(10,8,12,.45)}
+form.f{display:flex;flex-direction:column;gap:12px;padding:18px 18px 16px}
+form.f h2{font-family:var(--f-display);font-size:19px;margin:0}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fgrid .full{grid-column:1/-1}
+label.fl{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--ink-2);min-width:0}
+label.fl input,label.fl select,label.fl textarea{font:inherit;font-size:14.5px;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;width:100%;min-width:0}
+label.fl textarea{min-height:76px;resize:vertical}
+.check{flex-direction:row!important;align-items:center;gap:8px!important}
+.check input{width:auto!important}
+.factions{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:var(--surface);padding-top:8px}
+.photo-prev{max-height:140px;border-radius:8px}
+.err{color:var(--claret);font-size:13px}
+.who{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--ink-2)}
+.who .btn{font-size:12px}
+html,body{min-height:100%}
+:focus-visible{outline:2px solid var(--claret);outline-offset:2px}
+@media (max-width:520px){.row{grid-template-columns:48px minmax(0,1fr);}.side{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center}.thumb{width:48px;height:62px}.fgrid{grid-template-columns:1fr}.stats{gap:12px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="sub">개인 와인 기록</div>
+      <h1>와인 수첩</h1>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+      <div class="stats" id="stats"></div>
+      <div class="who" id="who"></div>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs">
+    <a href="#cellar" data-v="cellar">셀러</a>
+    <a href="#notes" data-v="notes">시음 노트</a>
+    <a href="#taste" data-v="taste">취향 분석</a>
+    <a href="#wish" data-v="wish">위시리스트</a>
+  </nav>
+  <div class="status" id="status">기록을 불러오는 중입니다…</div>
+  <main id="view"></main>
+</div>
+<button class="fab" id="fab" type="button">+ 추가</button>
+<dialog id="dlg"><form class="f" id="form" method="dialog"></form></dialog>
+
+<script>
+(() => {
+  const STYLE = {red:["레드","#7b1e3a"], white:["화이트","#e8d58a"], rose:["로제","#ef9fb0"], sparkling:["스파클링","#d9cf9c"], sweet:["스위트","#d79a3c"], fortified:["주정강화","#6b3a1f"], orange:["오렌지","#e08a3c"]};
+  const $ = s => document.querySelector(s);
+  const el = (t, c, txt) => { const n = document.createElement(t); if (c) n.className = c; if (txt != null) n.textContent = txt; return n; };
+  const won = v => (v == null || v === "" || isNaN(v)) ? "" : Number(v).toLocaleString("ko-KR") + "원";
+  const today = () => { const d = new Date(Date.now() + 9*3600e3); return d.toISOString().slice(0,10); };
+  const YEAR = new Date().getFullYear();
+  const S = {cellar:[], notes:[], wish:[]};
+  const loaded = {cellar:false, notes:false, wish:false};
+  let editor = false, token = "", view = "cellar", cf = "all", q = "";
+  try { token = localStorage.getItem("wine-token") || ""; } catch(e){}
+  const H = () => ({"authorization": "Bearer " + token});
+  async function api(path, method, body){ const r = await fetch(path, {method, headers: Object.assign({"content-type":"application/json"}, H()), body: body ? JSON.stringify(body) : undefined}); if (!r.ok){ const j = await r.json().catch(() => ({})); const e = new Error(j.error || ("HTTP " + r.status)); e.status = r.status; throw e; } return r.json(); }
+  async function saveItem(kind, id, item, also){ await api("/api/item", "POST", {kind, id, item, also}); await load(); }
+  async function delItem(kind, id){ await api("/api/item", "DELETE", {kind, id}); await load(); }
+
+  const FIELDS = {
+    cellar: [
+      ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
+      ["style","종류","style"],["grape","품종","text"],["country","국가","text"],["region","산지","text"],
+      ["qty","보유 병수","number"],["price","병당 구입가(원)","number"],["shop","구입처","text"],["buyDate","구입일","date"],
+      ["drinkFrom","음용 적기 시작(년)","number"],["drinkTo","음용 적기 끝(년)","number"],["location","보관 위치","text","","full"],
+      ["memo","메모","textarea","","full"],["photo","라벨 사진","photo","","full"]],
+    notes: [
+      ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
+      ["style","종류","style"],["grape","품종","text"],["country","국가","text"],["region","산지","text"],
+      ["date","마신 날","date"],["score","점수(10점 만점)","score"],["place","장소·함께한 사람","text"],["price","가격(원)","number"],
+      ["pairing","곁들인 음식","text","","full"],["nose","향","text","","full"],["palate","맛·여운","text","","full"],
+      ["memo","한 줄 평","textarea","","full"],["again","다시 사고 싶음","check","","full"],["photo","라벨 사진","photo","","full"]],
+    wish: [
+      ["name","와인 이름","text",true,"full"],["vintage","빈티지","number"],["style","종류","style"],
+      ["target","목표가(원)","number"],["seenPrice","최근 본 가격(원)","number"],["seenAt","본 곳","text"],
+      ["link","판매 링크(https://)","text","","full"],["memo","메모","textarea","","full"]]
+  };
+  const TITLES = {cellar:"셀러에 추가", notes:"시음 기록", wish:"위시리스트에 추가"};
+  const NUMS = ["vintage","qty","price","drinkFrom","drinkTo","score","target","seenPrice"];
+
+  function setStatus(t, warn){ const s = $("#status"); s.textContent = t || ""; s.className = "status" + (warn ? " warn" : ""); s.hidden = !t; }
+
+  // ---------- 라우팅 ----------
+  function readHash(){ const h = location.hash.slice(1); view = ["cellar","notes","taste","wish"].includes(h) ? h : "cellar"; }
+  window.addEventListener("hashchange", () => { readHash(); render(); });
+  readHash();
+
+  // ---------- 계산 ----------
+  function windowState(w){
+    const a = Number(w.drinkFrom) || null, b = Number(w.drinkTo) || null;
+    if (!a && !b) return null;
+    if (a && YEAR < a) return ["wait", `숙성 중 · ${a}년부터`];
+    if (b && YEAR > b) return ["past", `적기 지남 · ~${b}년`];
+    if (b && b - YEAR <= 1) return ["ready", `지금 마시기 · ${b}년까지`];
+    return ["ready", "지금 마시기 좋음"];
+  }
+  const totalBottles = () => S.cellar.reduce((s, w) => s + (Number(w.qty) || 0), 0);
+  function avg(list){ const v = list.map(x => Number(x.score)).filter(x => !isNaN(x) && x > 0); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
+
+  function renderStats(){
+    const box = $("#stats"); box.textContent = "";
+    const a = avg(S.notes);
+    [["보유", totalBottles() + "병"], ["시음", S.notes.length + "회"], ["평균", a == null ? "–" : a.toFixed(1)]].forEach(([k, v]) => { const d = el("div", null, k); d.prepend(el("b", null, v)); box.appendChild(d); });
+  }
+
+  // ---------- 공통 요소 ----------
+  function thumb(w){
+    const t = el("div","thumb");
+    if (w.photo && /^[a-z0-9]{6,40}$/.test(w.photo)){ const i = el("img"); i.alt = ""; i.loading = "lazy"; i.src = "/photo/" + w.photo; t.appendChild(i); }
+    else { const st = STYLE[w.style]; t.style.background = st ? st[1] : ""; t.style.opacity = st ? ".85" : ""; if (!st) t.textContent = "사진 없음"; }
+    return t;
+  }
+  function nameLine(w){
+    const n = el("div","nm");
+    const st = STYLE[w.style]; if (st){ const d = el("span","style-dot"); d.style.background = st[1]; d.title = st[0]; n.appendChild(d); }
+    n.appendChild(document.createTextNode(w.name || "(이름 없음)"));
+    if (w.vintage) n.appendChild(el("span","vt", String(w.vintage)));
+    return n;
+  }
+  function subLine(w){ return el("div","sub", [w.producer, [w.region, w.country].filter(Boolean).join(", "), w.grape].filter(Boolean).join(" · ")); }
+  function btn(label, cls, fn){ const b = el("button","btn" + (cls ? " " + cls : ""), label); b.type = "button"; b.addEventListener("click", fn); return b; }
+  function empty(title, text){ const d = el("div","empty"); d.appendChild(el("b", null, title)); d.appendChild(document.createTextNode(text)); return d; }
+  const match = w => !q || [w.name, w.producer, w.region, w.country, w.grape, w.memo, w.pairing].join(" ").toLowerCase().includes(q);
+
+  // ---------- 셀러 ----------
+  function renderCellar(root){
+    const bar = el("div","bar");
+    [["all","전체"],["ready","지금 마시기"],["wait","숙성 중"],["past","적기 지남"]].forEach(([k, t]) => { const c = el("button","chip", t); c.type = "button"; c.setAttribute("aria-pressed", String(cf === k)); c.addEventListener("click", () => { cf = k; render(); }); bar.appendChild(c); });
+    bar.appendChild(searchBox()); root.appendChild(bar);
+    const list = el("div","list");
+    const items = S.cellar.filter(w => (Number(w.qty) || 0) > 0 || w.sample).filter(match).filter(w => cf === "all" || (windowState(w) || [])[0] === cf)
+      .sort((a, b) => ((windowState(a)||["z"])[0] === "past" ? -1 : 0) - ((windowState(b)||["z"])[0] === "past" ? -1 : 0) || (Number(a.drinkTo)||9999) - (Number(b.drinkTo)||9999));
+    if (!items.length) list.appendChild(loaded.cellar ? empty("셀러가 비어 있습니다", editor ? "오른쪽 아래 '+ 추가'로 보유 와인을 넣거나, 채팅에 라벨 사진을 보내면 Claude가 대신 기록합니다." : "아직 등록된 와인이 없습니다.") : empty("불러오는 중", ""));
+    items.forEach(w => {
+      const r = el("div","row"); r.appendChild(thumb(w));
+      const body = el("div"); body.style.minWidth = "0"; body.appendChild(nameLine(w)); body.appendChild(subLine(w));
+      const m = el("div","meta"); const ws = windowState(w);
+      if (w.sample) m.appendChild(el("span","pill ex","예시"));
+      if (ws) m.appendChild(el("span","pill " + ws[0], ws[1]));
+      if (w.price) m.appendChild(el("span","pill", won(w.price)));
+      if (w.location) m.appendChild(el("span","pill", w.location));
+      body.appendChild(m);
+      if (w.drinkFrom && w.drinkTo && Number(w.drinkTo) >= Number(w.drinkFrom)){
+        const lo = Math.min(Number(w.drinkFrom), YEAR) - 1, hi = Math.max(Number(w.drinkTo), YEAR) + 1, span = hi - lo;
+        const win = el("div","window"), tr = el("div","wtrack"), f = el("div","wfill"), now = el("div","wnow");
+        f.style.left = ((Number(w.drinkFrom) - lo) / span * 100) + "%"; f.style.width = ((Number(w.drinkTo) - Number(w.drinkFrom) + 1) / span * 100) + "%";
+        now.style.left = ((YEAR - lo + .5) / span * 100) + "%"; now.title = "올해";
+        tr.appendChild(f); tr.appendChild(now); win.appendChild(tr);
+        const lb = el("div","wlab"); lb.appendChild(el("span", null, String(lo + 1))); lb.appendChild(el("span", null, "올해 " + YEAR)); lb.appendChild(el("span", null, String(hi - 1))); win.appendChild(lb);
+        body.appendChild(win);
+      }
+      if (w.memo) body.appendChild(el("p","note-text", w.memo));
+      r.appendChild(body);
+      const side = el("div","side"); const qn = el("div","qty", String(Number(w.qty) || 0)); qn.appendChild(el("small", null, "병")); side.appendChild(qn);
+      if (editor){ const acts = el("div","acts");
+      acts.appendChild(btn("마셨어요", "primary", () => drink(w)));
+      acts.appendChild(btn("수정", "", () => openForm("cellar", w)));
+      side.appendChild(acts); } r.appendChild(side); list.appendChild(r);
+    });
+    root.appendChild(list);
+    const gone = S.cellar.filter(w => !(Number(w.qty) > 0) && !w.sample);
+    if (gone.length) root.appendChild(el("p","sub", `다 마신 와인 ${gone.length}종은 셀러 목록에서 숨겼습니다. 기록은 시음 노트에 남아 있습니다.`));
+  }
+
+  // ---------- 시음 노트 ----------
+  function renderNotes(root){
+    const bar = el("div","bar"); bar.appendChild(searchBox()); root.appendChild(bar);
+    const list = el("div","list");
+    const items = S.notes.filter(match).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || ""));
+    if (!items.length) list.appendChild(loaded.notes ? empty("아직 시음 기록이 없습니다", editor ? "'+ 추가'에서 시음 기록을 남기거나, 라벨 사진과 한 줄 평을 채팅으로 보내 주세요." : "") : empty("불러오는 중", ""));
+    items.forEach(n => {
+      const r = el("div","row"); r.appendChild(thumb(n));
+      const body = el("div"); body.style.minWidth = "0"; body.appendChild(nameLine(n)); body.appendChild(subLine(n));
+      const m = el("div","meta");
+      if (n.sample) m.appendChild(el("span","pill ex","예시"));
+      if (n.date) m.appendChild(el("span","pill", n.date));
+      if (n.place) m.appendChild(el("span","pill", n.place));
+      if (n.price) m.appendChild(el("span","pill", won(n.price)));
+      if (n.again) m.appendChild(el("span","pill ready","재구매 의향"));
+      body.appendChild(m);
+      const parts = [["향", n.nose], ["맛", n.palate], ["음식", n.pairing]].filter(x => x[1]);
+      parts.forEach(([k, v]) => body.appendChild(el("p","note-text", k + " · " + v)));
+      if (n.memo) body.appendChild(el("p","note-text", n.memo));
+      r.appendChild(body);
+      const side = el("div","side"); const sc = el("div","score", n.score != null && n.score !== "" ? Number(n.score).toFixed(1) : "–"); sc.appendChild(el("small", null, "/10")); side.appendChild(sc);
+      if (editor){ const acts = el("div","acts"); acts.appendChild(btn("수정", "", () => openForm("notes", n))); side.appendChild(acts); }
+      r.appendChild(side); list.appendChild(r);
+    });
+    root.appendChild(list);
+  }
+
+  // ---------- 취향 분석 ----------
+  function groupAvg(key){
+    const m = new Map();
+    S.notes.forEach(n => { const k = key === "style" ? (STYLE[n.style] || [""])[0] : (n[key] || "").trim(); const s = Number(n.score); if (!k || isNaN(s) || !s) return; const g = m.get(k) || {sum:0, n:0}; g.sum += s; g.n++; m.set(k, g); });
+    return [...m.entries()].map(([k, g]) => ({k, avg: g.sum / g.n, n: g.n})).sort((a, b) => b.avg - a.avg || b.n - a.n);
+  }
+  function barPanel(title, rows){
+    const p = el("section","panel"); p.appendChild(el("h2", null, title));
+    if (!rows.length){ p.appendChild(el("p","sub","기록이 쌓이면 표시됩니다.")); return p; }
+    rows.slice(0, 8).forEach(r => {
+      const b = el("div","brow"); b.appendChild(el("span","lb", r.k)); const tr = el("div","btrack"), f = el("div","bfill"); f.style.width = (r.avg / 10 * 100) + "%"; tr.appendChild(f); b.appendChild(tr);
+      const v = el("span","v", r.avg.toFixed(1)); v.appendChild(el("div","n", r.n + "회")); b.appendChild(v); p.appendChild(b);
+    });
+    return p;
+  }
+  function renderTaste(root){
+    const real = S.notes;
+    const kp = el("div","kpis");
+    const spent = S.cellar.reduce((s, w) => s + (Number(w.price) || 0) * (Number(w.qty) || 0), 0);
+    const best = [...real].filter(n => Number(n.score)).sort((a, b) => Number(b.score) - Number(a.score))[0];
+    [["시음 기록", real.length + "회"], ["평균 점수", avg(real) == null ? "–" : avg(real).toFixed(1)], ["재구매 의향", real.filter(n => n.again).length + "병"], ].concat(editor ? [["셀러 가치(구입가)", spent ? Math.round(spent/10000).toLocaleString("ko-KR") + "만원" : "–"]] : [])
+      .forEach(([k, v]) => { const d = el("div","kpi"); d.appendChild(el("span", null, k)); d.appendChild(el("b", null, v)); kp.appendChild(d); });
+    root.appendChild(kp);
+    if (best){ const p = el("section","panel"); p.appendChild(el("h2", null, "가장 높게 준 와인")); const r = el("div"); r.appendChild(nameLine(best)); r.appendChild(subLine(best)); r.appendChild(el("p","note-text", `${Number(best.score).toFixed(1)}점${best.memo ? " · " + best.memo : ""}`)); p.appendChild(r); root.appendChild(p); }
+    const g = el("div","grid2");
+    g.appendChild(barPanel("품종별 평균 점수", groupAvg("grape")));
+    g.appendChild(barPanel("국가별 평균 점수", groupAvg("country")));
+    g.appendChild(barPanel("산지별 평균 점수", groupAvg("region")));
+    g.appendChild(barPanel("종류별 평균 점수", groupAvg("style")));
+    root.appendChild(g);
+    root.appendChild(el("p","sub", editor ? "예시 기록도 집계에 포함됩니다. 채팅에서 \"내 취향에 맞는 와인 추천해줘\"라고 하면 Claude가 이 기록을 근거로 답합니다." : "시음 기록의 점수를 품종·국가·산지·종류별로 평균 낸 값입니다."));
+  }
+
+  // ---------- 위시리스트 ----------
+  function renderWish(root){
+    const list = el("div","list");
+    const items = S.wish.filter(match).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    if (!items.length) list.appendChild(loaded.wish ? empty("위시리스트가 비어 있습니다", editor ? "사고 싶은 와인과 목표가를 넣어 두면, 나중에 가격 추적 기능을 붙일 때 이 목록을 기준으로 삼습니다." : "") : empty("불러오는 중", ""));
+    items.forEach(w => {
+      const r = el("div","row"); r.appendChild(thumb(w));
+      const body = el("div"); body.style.minWidth = "0"; body.appendChild(nameLine(w));
+      const m = el("div","meta");
+      if (w.sample) m.appendChild(el("span","pill ex","예시"));
+      if (w.target) m.appendChild(el("span","pill", "목표 " + won(w.target)));
+      if (w.seenPrice) m.appendChild(el("span","pill " + (w.target && Number(w.seenPrice) <= Number(w.target) ? "ready" : ""), "최근 " + won(w.seenPrice) + (w.seenAt ? " · " + w.seenAt : "")));
+      body.appendChild(m);
+      if (w.memo) body.appendChild(el("p","note-text", w.memo));
+      if (typeof w.link === "string" && w.link.startsWith("https://")){ const a = el("a", null, "판매 페이지 열기 ↗"); a.href = w.link; a.target = "_blank"; a.rel = "noopener noreferrer"; a.style.color = "var(--claret)"; a.style.fontSize = "13px"; a.style.fontWeight = "600"; body.appendChild(a); }
+      r.appendChild(body);
+      const side = el("div","side"); if (editor){ const acts = el("div","acts");
+      acts.appendChild(btn("샀어요", "primary", () => bought(w))); acts.appendChild(btn("수정", "", () => openForm("wish", w)));
+      side.appendChild(acts); } r.appendChild(side); list.appendChild(r);
+    });
+    root.appendChild(list);
+  }
+
+  function searchBox(){ const i = el("input","search"); i.type = "search"; i.id = "q-" + view; i.placeholder = "이름·산지·품종 검색"; i.value = q; i.setAttribute("aria-label","검색"); i.addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const n = document.getElementById(i.id); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }); return i; }
+
+  function render(){
+    document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.v === view ? "page" : "false"));
+    renderStats(); renderWho(); $("#fab").hidden = !editor;
+    const root = $("#view"); root.textContent = "";
+    const box = el("div"); box.style.display = "flex"; box.style.flexDirection = "column"; box.style.gap = "12px";
+    ({cellar: renderCellar, notes: renderNotes, taste: renderTaste, wish: renderWish})[view](box);
+    const samples = ["cellar","notes","wish"].flatMap(c => S[c].filter(x => x.sample).map(x => [c, x]));
+    if (samples.length && editor){ const p = el("div","bar"); p.appendChild(el("span","sub", `예시 기록 ${samples.length}건이 들어 있습니다.`)); p.appendChild(btn("예시 모두 지우기", "danger", async () => { for (const [c, x] of samples){ try { await api("/api/item", "DELETE", {kind: c, id: x._id}); } catch(e){} } await load(); })); box.appendChild(p); }
+    root.appendChild(box);
+  }
+
+  // ---------- 폼 ----------
+  let editing = null;
+  async function shrink(file){
+    if (!/^image\//.test(file.type)) return file;
+    try {
+      const bmp = await createImageBitmap(file); const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      return await new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", .85));
+    } catch(e){ return file; }
+  }
+  function openForm(kind, item, preset){
+    editing = {kind, id: item ? item._id : null}; if (!preset) pendingAlso = null;
+    const f = $("#form"); f.textContent = "";
+    f.appendChild(el("h2", null, item ? "기록 수정" : TITLES[kind]));
+    if (!item && !preset){
+      const sw = el("div","bar"); [["cellar","셀러"],["notes","시음 기록"],["wish","위시"]].forEach(([k, t]) => { const c = el("button","chip", t); c.type = "button"; c.setAttribute("aria-pressed", String(k === kind)); c.addEventListener("click", () => openForm(k)); sw.appendChild(c); }); f.appendChild(sw);
+    }
+    const data = Object.assign({}, preset || {}, item || {});
+    if (kind === "notes" && !data.date) data.date = today();
+    if (kind === "cellar" && data.qty == null) data.qty = 1;
+    const g = el("div","fgrid");
+    let photoId = data.photo || "";
+    FIELDS[kind].forEach(([key, label, type, req, cls]) => {
+      const l = el("label","fl" + (cls ? " " + cls : "") + (type === "check" ? " check" : ""));
+      let inp;
+      if (type === "style"){ inp = el("select"); inp.appendChild(new Option("선택", "")); Object.entries(STYLE).forEach(([k, v]) => inp.appendChild(new Option(v[0], k))); inp.value = data[key] || ""; }
+      else if (type === "textarea"){ inp = el("textarea"); inp.value = data[key] || ""; }
+      else if (type === "check"){ inp = el("input"); inp.type = "checkbox"; inp.checked = !!data[key]; }
+      else if (type === "score"){ inp = el("input"); inp.type = "number"; inp.min = "0"; inp.max = "10"; inp.step = "0.5"; inp.inputMode = "decimal"; inp.value = data[key] ?? ""; }
+      else if (type === "photo"){
+        inp = el("input"); inp.type = "file"; inp.accept = "image/*";
+        const prev = el("img","photo-prev"); prev.alt = "라벨 사진 미리보기"; prev.hidden = !photoId; if (photoId) prev.src = "/photo/" + photoId;
+
+        inp.addEventListener("change", async () => {
+          const file = inp.files && inp.files[0]; if (!file) return;
+          errBox.textContent = "사진을 올리는 중…";
+          try { const blob = await shrink(file); const r = await fetch("/api/photo", {method:"POST", headers: Object.assign({"content-type": blob.type || "image/jpeg"}, H()), body: blob}); const j = await r.json(); if (!r.ok) throw new Error(j.error); photoId = j.id; prev.src = "/photo/" + j.id; prev.hidden = false; errBox.textContent = ""; }
+          catch(e){ errBox.textContent = "사진을 올리지 못했습니다. 다른 사진으로 다시 시도해 주세요."; }
+        });
+        l.appendChild(document.createTextNode(label));
+        l.appendChild(inp); l.appendChild(prev); g.appendChild(l); return;
+      }
+      else { inp = el("input"); inp.type = type; if (type === "number") inp.inputMode = "numeric"; inp.value = data[key] ?? ""; }
+      inp.id = "f-" + key; inp.name = key; if (req) inp.required = true;
+      if (type === "check"){ l.appendChild(inp); l.appendChild(document.createTextNode(label)); }
+      else { l.appendChild(document.createTextNode(label)); l.appendChild(inp); }
+      g.appendChild(l);
+    });
+    f.appendChild(g);
+    const errBox = el("div","err"); f.appendChild(errBox);
+    const acts = el("div","factions");
+    if (item) acts.appendChild(btn("삭제", "danger", async () => { if (!confirmDel.armed){ confirmDel.armed = true; confirmDel.textContent = "한 번 더 누르면 삭제"; return; } try { await delItem(kind, item._id); $("#dlg").close(); } catch(e){ errBox.textContent = "삭제하지 못했습니다."; } }));
+    const confirmDel = acts.lastChild; if (confirmDel) confirmDel.armed = false;
+    acts.appendChild(btn("취소", "", () => $("#dlg").close()));
+    const save = el("button","btn primary","저장"); save.type = "submit"; acts.appendChild(save); f.appendChild(acts);
+    f.onsubmit = async e => {
+      e.preventDefault(); if (!editor){ errBox.textContent = "편집 모드에서만 저장할 수 있습니다."; return; }
+      const out = {};
+      FIELDS[kind].forEach(([key, , type]) => {
+        if (type === "photo"){ if (photoId) out.photo = photoId; return; }
+        const n = f.querySelector("#f-" + key); if (!n) return;
+        if (type === "check"){ out[key] = n.checked; return; }
+        let v = n.value.trim(); if (v === ""){ return; }
+        if (NUMS.includes(key)){ v = Number(v); if (isNaN(v)) return; }
+        out[key] = v;
+      });
+      if (!out.name){ errBox.textContent = "와인 이름을 넣어 주세요."; return; }
+      save.disabled = true;
+      try {
+        if (kind === "notes" && preset && preset.cellarId) out.cellarId = preset.cellarId;
+        const also = pendingAlso; pendingAlso = null;
+        await saveItem(kind, editing.id, out, also);
+        $("#dlg").close();
+      } catch(err){ errBox.textContent = err && err.status === 401 ? "비밀번호가 맞지 않습니다. 편집 모드를 다시 켜 주세요." : "저장하지 못했습니다. " + (err && err.message || ""); save.disabled = false; }
+    };
+    const d = $("#dlg"); if (!d.open) d.showModal();
+  }
+  let pendingAlso = null;
+  $("#dlg").addEventListener("close", () => { pendingAlso = null; });
+
+  function wineFields(w){ const o = {}; ["name","producer","vintage","style","grape","country","region","price","photo"].forEach(k => { if (w[k] != null && w[k] !== "") o[k] = w[k]; }); return o; }
+  function drink(w){
+    openForm("notes", null, Object.assign(wineFields(w), {date: today(), cellarId: w._id}));
+    pendingAlso = {kind: "cellar", id: w._id, patch: {qty: Math.max(0, (Number(w.qty) || 1) - 1)}};
+  }
+  function bought(w){
+    openForm("cellar", null, Object.assign(wineFields(w), {price: w.seenPrice || undefined, qty: 1}));
+    pendingAlso = {kind: "wish", id: w._id, delete: true};
+  }
+  $("#fab").addEventListener("click", () => openForm(view === "notes" || view === "taste" ? "notes" : view === "wish" ? "wish" : "cellar"));
+
+  // ---------- 불러오기·편집 모드 ----------
+  async function load(){
+    try {
+      const r = await fetch("/api/data", {headers: token ? H() : {}, cache: "no-store"});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+      ["cellar","notes","wish"].forEach(k => { S[k] = Array.isArray(j[k]) ? j[k] : []; loaded[k] = true; });
+      editor = !!j.editor; if (token && !editor){ token = ""; try { localStorage.removeItem("wine-token"); } catch(e){} }
+      setStatus("");
+    } catch(e){ ["cellar","notes","wish"].forEach(k => loaded[k] = true); setStatus("기록을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.", true); }
+    render();
+  }
+  function renderWho(){
+    const w = $("#who"); w.textContent = "";
+    if (editor){ w.appendChild(el("span", null, "편집 모드")); w.appendChild(btn("나가기", "", () => { token = ""; editor = false; try { localStorage.removeItem("wine-token"); } catch(e){} load(); })); }
+    else w.appendChild(btn("편집", "", openLogin));
+  }
+  function openLogin(){
+    const f = $("#form"); f.textContent = ""; f.appendChild(el("h2", null, "편집 모드"));
+    const l = el("label","fl"); l.appendChild(document.createTextNode("비밀번호")); const i = el("input"); i.type = "password"; i.id = "f-pw"; i.autocomplete = "current-password"; i.required = true; l.appendChild(i); f.appendChild(l);
+    f.appendChild(el("p","sub","이 기기에 로그인 상태가 저장됩니다. 공용 PC에서는 다 쓴 뒤 '나가기'를 눌러 주세요."));
+    const err = el("div","err"); f.appendChild(err);
+    const acts = el("div","factions"); acts.appendChild(btn("취소", "", () => $("#dlg").close())); const ok = el("button","btn primary","들어가기"); ok.type = "submit"; acts.appendChild(ok); f.appendChild(acts);
+    f.onsubmit = async e => { e.preventDefault(); ok.disabled = true; const t = i.value; const r = await fetch("/api/auth", {headers: {"authorization": "Bearer " + t}}).catch(() => null);
+      if (r && r.ok){ token = t; try { localStorage.setItem("wine-token", t); } catch(x){} $("#dlg").close(); await load(); } else { err.textContent = "비밀번호가 맞지 않습니다."; ok.disabled = false; } };
+    $("#dlg").showModal(); i.focus();
+  }
+  render(); load();
+})();
+</script>
+</body>
+</html>

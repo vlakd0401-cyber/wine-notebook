@@ -1,0 +1,8 @@
+{
+  // Cloudflare Workers 설정: 정적 파일 + worker.js API, 기록은 KV(WINE)에 저장
+  "name": "wine-notebook",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/photo/*"] },
+  "kv_namespaces": [{ "binding": "WINE", "id": "KV_NAMESPACE_ID" }]
+}

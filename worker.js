@@ -1,0 +1,100 @@
+// 와인 수첩 API: 기록은 Cloudflare KV(WINE)에 저장하고, 나머지 요청은 정적 파일로 넘깁니다.
+// 읽기는 누구나(구입가·구입처·구입일·보관 위치는 숨김), 쓰기는 비밀번호(EDIT_PASSWORD 시크릿)가 있어야 합니다.
+const PRIVATE = ["price", "shop", "buyDate", "location"];
+const KINDS = ["cellar", "notes", "wish"];
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+
+function authed(request, env) {
+  const h = request.headers.get("authorization") || "";
+  const tok = h.startsWith("Bearer ") ? h.slice(7) : "";
+  const pw = env.EDIT_PASSWORD || "";
+  if (!pw || !tok || tok.length !== pw.length) return false;
+  let d = 0; for (let i = 0; i < pw.length; i++) d |= pw.charCodeAt(i) ^ tok.charCodeAt(i);
+  return d === 0;
+}
+async function load(env) {
+  const raw = await env.WINE.get("data");
+  const d = raw ? JSON.parse(raw) : {};
+  KINDS.forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  d.version = d.version || 0;
+  return d;
+}
+const save = (env, d) => env.WINE.put("data", JSON.stringify(d));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function clean(item) {
+  const out = {};
+  for (const [k, v] of Object.entries(item || {})) {
+    if (k === "_id" || k.length > 40) continue;
+    if (typeof v === "string") out[k] = v.slice(0, 4000);
+    else if (typeof v === "number" && isFinite(v)) out[k] = v;
+    else if (typeof v === "boolean") out[k] = v;
+  }
+  return out;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const p = url.pathname;
+    if (!p.startsWith("/api/") && !p.startsWith("/photo/")) return env.ASSETS.fetch(request);
+    if (!env.WINE) return json({ error: "저장소(KV)가 연결되지 않았습니다." }, 503);
+    const isAuth = authed(request, env);
+
+    if (p === "/api/data" && request.method === "GET") {
+      const d = await load(env);
+      if (!isAuth) KINDS.forEach(k => { d[k] = d[k].map(x => { const y = { ...x }; PRIVATE.forEach(f => delete y[f]); return y; }); });
+      return json({ ...d, editor: isAuth });
+    }
+    if (p === "/api/auth") return isAuth ? json({ ok: true }) : json({ ok: false }, 401);
+
+    if (p.startsWith("/photo/") && request.method === "GET") {
+      const id = p.slice(7);
+      if (!/^[a-z0-9]{6,40}$/.test(id)) return new Response("not found", { status: 404 });
+      const { value, metadata } = await env.WINE.getWithMetadata("photo:" + id, { type: "arrayBuffer" });
+      if (!value) return new Response("not found", { status: 404 });
+      return new Response(value, { headers: { "content-type": (metadata && metadata.type) || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+    }
+
+    if (!isAuth) return json({ error: "비밀번호가 필요합니다." }, 401);
+
+    if (p === "/api/photo" && request.method === "POST") {
+      const type = request.headers.get("content-type") || "";
+      if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(type)) return json({ error: "이미지 파일만 올릴 수 있습니다." }, 415);
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength > 5 * 1024 * 1024) return json({ error: "사진은 5MB 이하만 올릴 수 있습니다." }, 413);
+      const id = newId();
+      await env.WINE.put("photo:" + id, buf, { metadata: { type } });
+      return json({ id });
+    }
+
+    if (p === "/api/item" && (request.method === "POST" || request.method === "DELETE")) {
+      const body = await request.json().catch(() => null);
+      if (!body || !KINDS.includes(body.kind)) return json({ error: "잘못된 요청입니다." }, 400);
+      const d = await load(env);
+      const list = d[body.kind];
+      if (request.method === "DELETE") {
+        d[body.kind] = list.filter(x => x._id !== body.id);
+      } else {
+        const item = clean(body.item);
+        if (!item.name) return json({ error: "와인 이름이 필요합니다." }, 400);
+        const id = typeof body.id === "string" && /^[a-z0-9-]{3,60}$/.test(body.id) ? body.id : newId();
+        const i = list.findIndex(x => x._id === id);
+        const now = new Date().toISOString();
+        if (i >= 0) list[i] = { ...item, _id: id, createdAt: list[i].createdAt || now, updatedAt: now };
+        else list.push({ ...item, _id: id, createdAt: item.createdAt || now });
+        body.id = id;
+      }
+      // "마셨어요"·"샀어요"처럼 두 기록을 함께 바꾸는 요청
+      if (body.also && KINDS.includes(body.also.kind)) {
+        const l2 = d[body.also.kind];
+        if (body.also.delete) d[body.also.kind] = l2.filter(x => x._id !== body.also.id);
+        else { const j = l2.findIndex(x => x._id === body.also.id); if (j >= 0 && body.also.patch) l2[j] = { ...l2[j], ...clean(body.also.patch) }; }
+      }
+      d.version += 1; d.updatedAt = new Date().toISOString();
+      await save(env, d);
+      return json({ ok: true, id: body.id, version: d.version });
+    }
+    return json({ error: "없는 요청입니다." }, 404);
+  }
+};
