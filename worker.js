@@ -65,6 +65,7 @@ export default {
       if (!isAuth) KINDS.forEach(k => { d[k] = d[k].map(x => { const y = { ...x }; PRIVATE.forEach(f => delete y[f]); return y; }); });
       return json({ ...d, editor: isAuth });
     }
+    if (p === "/api/whoami") { const t = bearer(request); return json({ hasBearer: !!t, length: t.length }); }
     if (p === "/api/auth") return isAuth ? json({ ok: true }) : json({ ok: false, configured: await configured(env) }, 401);
     if (p === "/api/setup" && request.method === "POST") {
       if (await configured(env)) return json({ error: "이미 비밀번호가 정해져 있습니다." }, 409);
