@@ -150,7 +150,7 @@ html,body{min-height:100%}
       ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
       ["style","종류","style"],["grape","품종","text"],["country","국가","text"],["region","산지","text"],
       ["qty","보유 병수","number"],["price","병당 구입가(원)","number"],["shop","구입처","text"],["buyDate","구입일","date"],
-      ["drinkFrom","음용 적기 시작(년)","number"],["drinkTo","음용 적기 끝(년)","number"],["windowSrc","음용 적기 근거","text","","full"],["wsScore","와인서쳐 평균 점수","number"],["location","보관 위치","text"],["critics","평론가 점수 (예: RP 95, JS 97, VN 94, JR 17.5)","text","","full"],
+      ["drinkFrom","음용 적기 시작(년)","number"],["drinkTo","음용 적기 끝(년)","number"],["windowSrc","음용 적기 근거","text","","full"],["wsScore","평론가 평균 점수","number"],["location","보관 위치","text"],["critics","평론가 점수 (예: RP 95, JS 97, VN 94, JR 17.5)","text","","full"],
       ["memo","메모","textarea","","full"],["photo","라벨 사진","photo","","full"]],
     notes: [
       ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
@@ -225,7 +225,7 @@ html,body{min-height:100%}
       const m = el("div","meta"); const ws = windowState(w);
       if (w.sample) m.appendChild(el("span","pill ex","예시"));
       if (ws) m.appendChild(el("span","pill " + ws[0], ws[1]));
-      if (w.wsScore) m.appendChild(el("span","pill crit", "와인서쳐 " + w.wsScore));
+      if (w.wsScore) m.appendChild(el("span","pill crit", "평론가 평균 " + w.wsScore));
       if (w.price) m.appendChild(el("span","pill", won(w.price)));
       if (w.location) m.appendChild(el("span","pill", w.location));
       body.appendChild(m);
