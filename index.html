@@ -61,6 +61,9 @@ input.search{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 
 .wfill{position:absolute;top:0;bottom:0;background:var(--green);opacity:.55;border-radius:4px}
 .wnow{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink)}
 .wlab{display:flex;justify-content:space-between;font-family:var(--f-num);font-size:11px;color:var(--ink-2);margin-top:2px}
+.pill.crit{background:var(--claret-soft);color:var(--claret)}
+.crit-line{margin:6px 0 0;font-family:var(--f-num);font-size:12.5px;color:var(--ink);letter-spacing:.01em}
+.win-src{margin:2px 0 0;font-size:12px;color:var(--ink-2)}
 .note-text{margin:6px 0 0;font-size:14px;line-height:1.7;white-space:pre-wrap}
 .empty{padding:28px 20px;text-align:center;color:var(--ink-2);font-size:14px}
 .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
@@ -147,7 +150,7 @@ html,body{min-height:100%}
       ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
       ["style","종류","style"],["grape","품종","text"],["country","국가","text"],["region","산지","text"],
       ["qty","보유 병수","number"],["price","병당 구입가(원)","number"],["shop","구입처","text"],["buyDate","구입일","date"],
-      ["drinkFrom","음용 적기 시작(년)","number"],["drinkTo","음용 적기 끝(년)","number"],["location","보관 위치","text","","full"],
+      ["drinkFrom","음용 적기 시작(년)","number"],["drinkTo","음용 적기 끝(년)","number"],["windowSrc","음용 적기 근거","text","","full"],["wsScore","와인서쳐 평균 점수","number"],["location","보관 위치","text"],["critics","평론가 점수 (예: RP 95, JS 97, VN 94, JR 17.5)","text","","full"],
       ["memo","메모","textarea","","full"],["photo","라벨 사진","photo","","full"]],
     notes: [
       ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
@@ -161,7 +164,7 @@ html,body{min-height:100%}
       ["link","판매 링크(https://)","text","","full"],["memo","메모","textarea","","full"]]
   };
   const TITLES = {cellar:"셀러에 추가", notes:"시음 기록", wish:"위시리스트에 추가"};
-  const NUMS = ["vintage","qty","price","drinkFrom","drinkTo","score","target","seenPrice"];
+  const NUMS = ["vintage","qty","price","drinkFrom","drinkTo","score","target","seenPrice","wsScore"];
 
   function setStatus(t, warn){ const s = $("#status"); s.textContent = t || ""; s.className = "status" + (warn ? " warn" : ""); s.hidden = !t; }
 
@@ -205,7 +208,7 @@ html,body{min-height:100%}
   function subLine(w){ return el("div","sub", [w.producer, [w.region, w.country].filter(Boolean).join(", "), w.grape].filter(Boolean).join(" · ")); }
   function btn(label, cls, fn){ const b = el("button","btn" + (cls ? " " + cls : ""), label); b.type = "button"; b.addEventListener("click", fn); return b; }
   function empty(title, text){ const d = el("div","empty"); d.appendChild(el("b", null, title)); d.appendChild(document.createTextNode(text)); return d; }
-  const match = w => !q || [w.name, w.producer, w.region, w.country, w.grape, w.memo, w.pairing].join(" ").toLowerCase().includes(q);
+  const match = w => !q || [w.name, w.producer, w.region, w.country, w.grape, w.memo, w.pairing, w.critics].join(" ").toLowerCase().includes(q);
 
   // ---------- 셀러 ----------
   function renderCellar(root){
@@ -222,6 +225,7 @@ html,body{min-height:100%}
       const m = el("div","meta"); const ws = windowState(w);
       if (w.sample) m.appendChild(el("span","pill ex","예시"));
       if (ws) m.appendChild(el("span","pill " + ws[0], ws[1]));
+      if (w.wsScore) m.appendChild(el("span","pill crit", "와인서쳐 " + w.wsScore));
       if (w.price) m.appendChild(el("span","pill", won(w.price)));
       if (w.location) m.appendChild(el("span","pill", w.location));
       body.appendChild(m);
@@ -234,6 +238,8 @@ html,body{min-height:100%}
         const lb = el("div","wlab"); lb.appendChild(el("span", null, String(lo + 1))); lb.appendChild(el("span", null, "올해 " + YEAR)); lb.appendChild(el("span", null, String(hi - 1))); win.appendChild(lb);
         body.appendChild(win);
       }
+      if (w.critics) body.appendChild(el("p","crit-line", w.critics));
+      if (w.windowSrc) body.appendChild(el("p","win-src", "음용 적기: " + w.windowSrc));
       if (w.memo) body.appendChild(el("p","note-text", w.memo));
       r.appendChild(body);
       const side = el("div","side"); const qn = el("div","qty", String(Number(w.qty) || 0)); qn.appendChild(el("small", null, "병")); side.appendChild(qn);
