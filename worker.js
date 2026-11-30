@@ -1,5 +1,5 @@
 // 와인 수첩 API: 기록은 Cloudflare KV(WINE)에 저장하고, 나머지 요청은 정적 파일로 넘깁니다.
-// 읽기는 누구나(구입가·구입처·구입일·보관 위치는 숨김), 쓰기는 비밀번호(EDIT_PASSWORD 시크릿)가 있어야 합니다.
+// 읽기는 누구나(구입가·구입처·구입일·보관 위치는 숨김), 쓰기는 사이트에서 정한 편집 비밀번호가 있어야 합니다.
 const PRIVATE = ["price", "shop", "buyDate", "location"];
 const KINDS = ["cellar", "notes", "wish"];
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -19,18 +19,17 @@ function bearer(request) {
   const h = request.headers.get("authorization") || "";
   return h.startsWith("Bearer ") ? h.slice(7) : "";
 }
-// 비밀번호: Worker 시크릿 EDIT_PASSWORD가 있으면 그것을, 없으면 사이트에서 처음 정한 값(KV에 해시로 저장)을 씁니다.
+// 비밀번호: 사이트에서 처음 정한 값(KV에 해시로 저장)을 씁니다. 바꾸려면 편집 모드에서 /api/password로 변경합니다.
+const AUTH_KEY = "auth2";
 async function authed(request, env) {
   const tok = bearer(request);
   if (!tok) return false;
-  if (env.EDIT_PASSWORD) return same(tok, env.EDIT_PASSWORD);
-  const rec = await env.WINE.get("auth", { type: "json" });
+  const rec = await env.WINE.get(AUTH_KEY, { type: "json" });
   if (!rec || !rec.hash) return false;
   return same(await sha256(rec.salt + tok), rec.hash);
 }
 async function configured(env) {
-  if (env.EDIT_PASSWORD) return true;
-  const rec = await env.WINE.get("auth", { type: "json" });
+  const rec = await env.WINE.get(AUTH_KEY, { type: "json" });
   return !!(rec && rec.hash);
 }
 async function load(env) {
@@ -75,7 +74,7 @@ export default {
       const pw = body && typeof body.password === "string" ? body.password : "";
       if (pw.length < 6) return json({ error: "비밀번호는 6자 이상으로 정해 주세요." }, 400);
       const salt = crypto.randomUUID();
-      await env.WINE.put("auth", JSON.stringify({ salt, hash: await sha256(salt + pw), at: new Date().toISOString() }));
+      await env.WINE.put(AUTH_KEY, JSON.stringify({ salt, hash: await sha256(salt + pw), at: new Date().toISOString() }));
       return json({ ok: true });
     }
 
@@ -89,6 +88,14 @@ export default {
 
     if (!isAuth) return json({ error: "비밀번호가 필요합니다." }, 401);
 
+    if (p === "/api/password" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const pw = body && typeof body.password === "string" ? body.password : "";
+      if (pw.length < 8) return json({ error: "새 비밀번호는 8자 이상으로 정해 주세요." }, 400);
+      const salt = crypto.randomUUID();
+      await env.WINE.put(AUTH_KEY, JSON.stringify({ salt, hash: await sha256(salt + pw), at: new Date().toISOString() }));
+      return json({ ok: true });
+    }
     if (p === "/api/photo" && request.method === "POST") {
       const type = request.headers.get("content-type") || "";
       if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(type)) return json({ error: "이미지 파일만 올릴 수 있습니다." }, 415);
