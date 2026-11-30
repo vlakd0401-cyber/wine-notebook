@@ -14,6 +14,8 @@ function same(a, b) {
   return d === 0;
 }
 function bearer(request) {
+  const x = request.headers.get("x-wine-token");
+  if (x) return x;
   const h = request.headers.get("authorization") || "";
   return h.startsWith("Bearer ") ? h.slice(7) : "";
 }
