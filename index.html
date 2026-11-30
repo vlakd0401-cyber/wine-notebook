@@ -451,13 +451,26 @@ html,body{min-height:100%}
     if (editor){ w.appendChild(el("span", null, "편집 모드")); w.appendChild(btn("나가기", "", () => { token = ""; editor = false; try { localStorage.removeItem("wine-token"); } catch(e){} load(); })); }
     else w.appendChild(btn("편집", "", openLogin));
   }
-  function openLogin(){
-    const f = $("#form"); f.textContent = ""; f.appendChild(el("h2", null, "편집 모드"));
-    const l = el("label","fl"); l.appendChild(document.createTextNode("비밀번호")); const i = el("input"); i.type = "password"; i.id = "f-pw"; i.autocomplete = "current-password"; i.required = true; l.appendChild(i); f.appendChild(l);
+  async function openLogin(){
+    const f = $("#form"); f.textContent = "";
+    let setup = false;
+    try { const r = await fetch("/api/auth"); const j = await r.json(); setup = j.configured === false; } catch(e){}
+    f.appendChild(el("h2", null, setup ? "편집 비밀번호 정하기" : "편집 모드"));
+    if (setup) f.appendChild(el("p","sub","아직 편집 비밀번호가 없습니다. 지금 정한 비밀번호로 앞으로 이 사이트를 편집합니다(6자 이상)."));
+    const l = el("label","fl"); l.appendChild(document.createTextNode("비밀번호")); const i = el("input"); i.type = "password"; i.id = "f-pw"; i.autocomplete = setup ? "new-password" : "current-password"; i.required = true; l.appendChild(i); f.appendChild(l);
+    let i2 = null;
+    if (setup){ const l2 = el("label","fl"); l2.appendChild(document.createTextNode("비밀번호 확인")); i2 = el("input"); i2.type = "password"; i2.id = "f-pw2"; i2.autocomplete = "new-password"; i2.required = true; l2.appendChild(i2); f.appendChild(l2); }
     f.appendChild(el("p","sub","이 기기에 로그인 상태가 저장됩니다. 공용 PC에서는 다 쓴 뒤 '나가기'를 눌러 주세요."));
     const err = el("div","err"); f.appendChild(err);
-    const acts = el("div","factions"); acts.appendChild(btn("취소", "", () => $("#dlg").close())); const ok = el("button","btn primary","들어가기"); ok.type = "submit"; acts.appendChild(ok); f.appendChild(acts);
-    f.onsubmit = async e => { e.preventDefault(); ok.disabled = true; const t = i.value; const r = await fetch("/api/auth", {headers: {"authorization": "Bearer " + t}}).catch(() => null);
+    const acts = el("div","factions"); acts.appendChild(btn("취소", "", () => $("#dlg").close())); const ok = el("button","btn primary", setup ? "정하고 들어가기" : "들어가기"); ok.type = "submit"; acts.appendChild(ok); f.appendChild(acts);
+    f.onsubmit = async e => { e.preventDefault(); const t = i.value;
+      if (setup){
+        if (t !== i2.value){ err.textContent = "두 비밀번호가 다릅니다."; return; }
+        ok.disabled = true;
+        const r = await fetch("/api/setup", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({password: t})}).catch(() => null);
+        if (!r || !r.ok){ const j = r ? await r.json().catch(() => ({})) : {}; err.textContent = j.error || "비밀번호를 정하지 못했습니다."; ok.disabled = false; return; }
+      }
+      ok.disabled = true; const r = await fetch("/api/auth", {headers: {"authorization": "Bearer " + t}}).catch(() => null);
       if (r && r.ok){ token = t; try { localStorage.setItem("wine-token", t); } catch(x){} $("#dlg").close(); await load(); } else { err.textContent = "비밀번호가 맞지 않습니다."; ok.disabled = false; } };
     $("#dlg").showModal(); i.focus();
   }

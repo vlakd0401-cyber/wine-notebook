@@ -4,13 +4,32 @@ const PRIVATE = ["price", "shop", "buyDate", "location"];
 const KINDS = ["cellar", "notes", "wish"];
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
-function authed(request, env) {
-  const h = request.headers.get("authorization") || "";
-  const tok = h.startsWith("Bearer ") ? h.slice(7) : "";
-  const pw = env.EDIT_PASSWORD || "";
-  if (!pw || !tok || tok.length !== pw.length) return false;
-  let d = 0; for (let i = 0; i < pw.length; i++) d |= pw.charCodeAt(i) ^ tok.charCodeAt(i);
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function same(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
+}
+function bearer(request) {
+  const h = request.headers.get("authorization") || "";
+  return h.startsWith("Bearer ") ? h.slice(7) : "";
+}
+// 비밀번호: Worker 시크릿 EDIT_PASSWORD가 있으면 그것을, 없으면 사이트에서 처음 정한 값(KV에 해시로 저장)을 씁니다.
+async function authed(request, env) {
+  const tok = bearer(request);
+  if (!tok) return false;
+  if (env.EDIT_PASSWORD) return same(tok, env.EDIT_PASSWORD);
+  const rec = await env.WINE.get("auth", { type: "json" });
+  if (!rec || !rec.hash) return false;
+  return same(await sha256(rec.salt + tok), rec.hash);
+}
+async function configured(env) {
+  if (env.EDIT_PASSWORD) return true;
+  const rec = await env.WINE.get("auth", { type: "json" });
+  return !!(rec && rec.hash);
 }
 async function load(env) {
   const raw = await env.WINE.get("data");
@@ -39,14 +58,23 @@ export default {
     const p = url.pathname;
     if (!p.startsWith("/api/") && !p.startsWith("/photo/")) return env.ASSETS.fetch(request);
     if (!env.WINE) return json({ error: "저장소(KV)가 연결되지 않았습니다." }, 503);
-    const isAuth = authed(request, env);
+    const isAuth = await authed(request, env);
 
     if (p === "/api/data" && request.method === "GET") {
       const d = await load(env);
       if (!isAuth) KINDS.forEach(k => { d[k] = d[k].map(x => { const y = { ...x }; PRIVATE.forEach(f => delete y[f]); return y; }); });
       return json({ ...d, editor: isAuth });
     }
-    if (p === "/api/auth") return isAuth ? json({ ok: true }) : json({ ok: false, configured: !!env.EDIT_PASSWORD }, 401);
+    if (p === "/api/auth") return isAuth ? json({ ok: true }) : json({ ok: false, configured: await configured(env) }, 401);
+    if (p === "/api/setup" && request.method === "POST") {
+      if (await configured(env)) return json({ error: "이미 비밀번호가 정해져 있습니다." }, 409);
+      const body = await request.json().catch(() => null);
+      const pw = body && typeof body.password === "string" ? body.password : "";
+      if (pw.length < 6) return json({ error: "비밀번호는 6자 이상으로 정해 주세요." }, 400);
+      const salt = crypto.randomUUID();
+      await env.WINE.put("auth", JSON.stringify({ salt, hash: await sha256(salt + pw), at: new Date().toISOString() }));
+      return json({ ok: true });
+    }
 
     if (p.startsWith("/photo/") && request.method === "GET") {
       const id = p.slice(7);
