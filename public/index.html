@@ -65,6 +65,16 @@ input.search{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 
 .crit-line{margin:6px 0 0;font-family:var(--f-num);font-size:12.5px;color:var(--ink);letter-spacing:.01em}
 .win-src{margin:2px 0 0;font-size:12px;color:var(--ink-2)}
 .note-text{margin:6px 0 0;font-size:14px;line-height:1.7;white-space:pre-wrap}
+.srch{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}
+@media (max-width:560px){.srch{grid-template-columns:1fr 90px}.srch .btn{grid-column:1 / -1}}
+.srch input{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
+.ctab{width:100%;border-collapse:collapse;font-size:13.5px}
+.ctab th,.ctab td{text-align:left;padding:7px 6px;border-top:1px solid var(--line);vertical-align:top}
+.ctab th{font-size:12px;color:var(--ink-2);font-weight:600;border-top:0}
+.ctab td.sc{font-family:var(--f-num);font-size:16px;color:var(--claret);white-space:nowrap}
+.ctab a,.srcs a{color:var(--ink-2)}
+.srcs{margin:0;padding-left:18px;font-size:12.5px;color:var(--ink-2)}
+.big{font-family:var(--f-num);font-size:30px;color:var(--claret);line-height:1}
 .empty{padding:28px 20px;text-align:center;color:var(--ink-2);font-size:14px}
 .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
 .status{font-size:12.5px;color:var(--ink-2)}
@@ -121,6 +131,7 @@ html,body{min-height:100%}
     <a href="#notes" data-v="notes">시음 노트</a>
     <a href="#taste" data-v="taste">취향 분석</a>
     <a href="#wish" data-v="wish">위시리스트</a>
+    <a href="#search" data-v="search">와인 검색</a>
   </nav>
   <div class="status" id="status">기록을 불러오는 중입니다…</div>
   <main id="view"></main>
@@ -169,7 +180,7 @@ html,body{min-height:100%}
   function setStatus(t, warn){ const s = $("#status"); s.textContent = t || ""; s.className = "status" + (warn ? " warn" : ""); s.hidden = !t; }
 
   // ---------- 라우팅 ----------
-  function readHash(){ const h = location.hash.slice(1); view = ["cellar","notes","taste","wish"].includes(h) ? h : "cellar"; }
+  function readHash(){ const h = location.hash.slice(1); view = ["cellar","notes","taste","wish","search"].includes(h) ? h : "cellar"; }
   window.addEventListener("hashchange", () => { readHash(); render(); });
   readHash();
 
@@ -246,6 +257,7 @@ html,body{min-height:100%}
       if (editor){ const acts = el("div","acts");
       acts.appendChild(btn("마셨어요", "primary", () => drink(w)));
       acts.appendChild(btn("수정", "", () => openForm("cellar", w)));
+      acts.appendChild(btn("평점 찾기", "", () => { SR.name = w.name; SR.vintage = w.vintage || ""; SR.result = null; SR.err = ""; location.hash = "search"; }));
       side.appendChild(acts); } r.appendChild(side); list.appendChild(r);
     });
     root.appendChild(list);
@@ -336,14 +348,81 @@ html,body{min-height:100%}
     root.appendChild(list);
   }
 
+
+  // ---------- 와인 검색 ----------
+  const SR = {name:"", vintage:"", result:null, busy:false, err:""};
+  async function runSearch(fresh){
+    if (SR.name.trim().length < 2){ SR.err = "와인 이름을 넣어 주세요."; render(); return; }
+    SR.busy = true; SR.err = ""; SR.result = null; render();
+    try { SR.result = await api("/api/research", "POST", {name: SR.name.trim(), vintage: SR.vintage, fresh: !!fresh}); }
+    catch(e){ SR.err = e.status === 401 ? "편집 모드에서만 검색할 수 있습니다." : e.message; }
+    SR.busy = false; render();
+  }
+  function criticsText(r){ return (r.critics || []).filter(c => c.score).map(c => `${c.pub} ${c.score}` + (c.critic ? ` (${c.critic})` : "")).join(", "); }
+  function renderSearch(root){
+    const intro = el("div","panel");
+    intro.appendChild(el("h2", null, "와인 검색"));
+    intro.appendChild(el("p","sub", "와인 이름과 빈티지를 넣으면 Claude가 웹에서 평론가 점수(평론가 이름 포함), 음용 적기, 시음 후기를 찾아 한 번에 정리합니다. 30초~1분쯤 걸리고, 한 번 찾은 와인은 30일간 저장해 두어 다시 검색해도 비용이 들지 않습니다."));
+    const f = el("form","srch");
+    const l1 = el("label","fl"); l1.appendChild(document.createTextNode("와인 이름")); const i1 = el("input"); i1.id = "s-name"; i1.placeholder = "예: Tignanello, Château Margaux"; i1.value = SR.name; i1.addEventListener("input", e => SR.name = e.target.value); l1.appendChild(i1); f.appendChild(l1);
+    const l2 = el("label","fl"); l2.appendChild(document.createTextNode("빈티지")); const i2 = el("input"); i2.id = "s-vt"; i2.type = "number"; i2.inputMode = "numeric"; i2.placeholder = "2019"; i2.value = SR.vintage; i2.addEventListener("input", e => SR.vintage = e.target.value); l2.appendChild(i2); f.appendChild(l2);
+    const go = el("button","btn primary", SR.busy ? "찾는 중…" : "검색"); go.type = "submit"; go.disabled = SR.busy || !editor; f.appendChild(go);
+    f.addEventListener("submit", e => { e.preventDefault(); runSearch(false); });
+    intro.appendChild(f);
+    if (!editor) intro.appendChild(el("p","sub", "검색은 API 비용이 들어서 편집 모드에서만 쓸 수 있습니다. 오른쪽 위 '편집'으로 들어와 주세요."));
+    if (SR.busy) intro.appendChild(el("p","sub", "평론가 점수와 후기를 찾고 있습니다. 창을 닫지 말고 기다려 주세요…"));
+    if (SR.err){ const e = el("p","sub", SR.err); e.style.color = "var(--claret)"; intro.appendChild(e); }
+    root.appendChild(intro);
+    const r = SR.result; if (!r) return;
+
+    const head = el("div","panel");
+    const nm = el("div","nm", r.name || r.query.name); if (r.vintage) nm.appendChild(el("span","vt", String(r.vintage))); head.appendChild(nm);
+    head.appendChild(el("div","sub", [r.producer, r.region, r.country, r.grape].filter(Boolean).join(" · ")));
+    const m = el("div","meta");
+    if (r.average) m.appendChild(el("span","pill crit", "평론가 평균 " + r.average));
+    if (r.window && r.window.from) m.appendChild(el("span","pill ready", `음용 적기 ${r.window.from}–${r.window.to || ""}`));
+    if (r.cached) m.appendChild(el("span","pill", "저장된 결과 · " + (r.searchedAt || "").slice(0,10)));
+    head.appendChild(m);
+    if (r.window && r.window.source) head.appendChild(el("p","win-src", "음용 적기 근거: " + r.window.source));
+    const acts = el("div","acts"); acts.style.justifyContent = "flex-start"; acts.style.marginTop = "10px";
+    const base = {name: r.name || r.query.name, vintage: r.vintage || r.query.vintage || "", producer: r.producer || "", style: r.style || "", grape: r.grape || "", country: r.country || "", region: r.region || ""};
+    acts.appendChild(btn("셀러에 추가", "primary", () => openForm("cellar", null, Object.assign({}, base, {critics: criticsText(r), wsScore: r.average || "", drinkFrom: r.window && r.window.from || "", drinkTo: r.window && r.window.to || "", windowSrc: r.window && r.window.source || "", memo: r.tasting || ""}))));
+    acts.appendChild(btn("위시에 추가", "", () => openForm("wish", null, {name: base.name, vintage: base.vintage, style: base.style, memo: [r.average ? "평론가 평균 " + r.average : "", criticsText(r)].filter(Boolean).join(" / ")})));
+    if (r.cached) acts.appendChild(btn("새로 검색", "", () => runSearch(true)));
+    head.appendChild(acts);
+    root.appendChild(head);
+
+    const cp = el("div","panel"); cp.appendChild(el("h2", null, "평론가 점수"));
+    const crit = (r.critics || []).filter(c => c.score);
+    if (!crit.length) cp.appendChild(el("p","sub", "확인된 평론가 점수가 없습니다."));
+    else {
+      const t = el("table","ctab"); const th = el("tr"); ["평론지","점수","평론가","요지"].forEach(h => th.appendChild(el("th", null, h))); t.appendChild(th);
+      crit.forEach(c => { const tr = el("tr"); tr.appendChild(el("td", null, c.pub || "")); tr.appendChild(el("td","sc", String(c.score)));
+        const who = el("td"); if (c.url && /^https?:\/\//.test(c.url)){ const a = el("a", null, c.critic || "출처"); a.href = c.url; a.target = "_blank"; a.rel = "noopener"; who.appendChild(a); } else who.textContent = c.critic || "–"; tr.appendChild(who);
+        tr.appendChild(el("td", null, c.note || "")); t.appendChild(tr); });
+      const wrap = el("div"); wrap.style.overflowX = "auto"; wrap.appendChild(t); cp.appendChild(wrap);
+    }
+    root.appendChild(cp);
+
+    const tp = el("div","panel"); tp.appendChild(el("h2", null, "시음 후기 종합"));
+    tp.appendChild(el("p","note-text", r.tasting || "확인된 후기가 없습니다."));
+    if (r.consumer) tp.appendChild(el("p","win-src", "소비자 평가: " + r.consumer));
+    if (r.caveats) tp.appendChild(el("p","win-src", "참고: " + r.caveats));
+    root.appendChild(tp);
+
+    if ((r.sources || []).length){ const sp = el("div","panel"); sp.appendChild(el("h2", null, "출처")); const ul = el("ul","srcs");
+      r.sources.forEach(x => { const li = el("li"); const a = el("a", null, x.title || x.url); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; li.appendChild(a); ul.appendChild(li); });
+      sp.appendChild(ul); root.appendChild(sp); }
+  }
+
   function searchBox(){ const i = el("input","search"); i.type = "search"; i.id = "q-" + view; i.placeholder = "이름·산지·품종 검색"; i.value = q; i.setAttribute("aria-label","검색"); i.addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; render(); const n = document.getElementById(i.id); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }); return i; }
 
   function render(){
     document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.v === view ? "page" : "false"));
-    renderStats(); renderWho(); $("#fab").hidden = !editor;
+    renderStats(); renderWho(); $("#fab").hidden = !editor || view === "search";
     const root = $("#view"); root.textContent = "";
     const box = el("div"); box.style.display = "flex"; box.style.flexDirection = "column"; box.style.gap = "12px";
-    ({cellar: renderCellar, notes: renderNotes, taste: renderTaste, wish: renderWish})[view](box);
+    ({cellar: renderCellar, notes: renderNotes, taste: renderTaste, wish: renderWish, search: renderSearch})[view](box);
     const samples = ["cellar","notes","wish"].flatMap(c => S[c].filter(x => x.sample).map(x => [c, x]));
     if (samples.length && editor){ const p = el("div","bar"); p.appendChild(el("span","sub", `예시 기록 ${samples.length}건이 들어 있습니다.`)); p.appendChild(btn("예시 모두 지우기", "danger", async () => { for (const [c, x] of samples){ try { await api("/api/item", "DELETE", {kind: c, id: x._id}); } catch(e){} } await load(); })); box.appendChild(p); }
     root.appendChild(box);

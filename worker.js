@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 // 와인 수첩 API: 기록은 Cloudflare KV(WINE)에 저장하고, 나머지 요청은 정적 파일로 넘깁니다.
 // 읽기는 누구나(구입가·구입처·구입일·보관 위치는 숨김), 쓰기는 사이트에서 정한 편집 비밀번호가 있어야 합니다.
 const PRIVATE = ["price", "shop", "buyDate", "location"];
@@ -53,6 +54,63 @@ function clean(item) {
   return out;
 }
 
+
+// ---------- 와인 검색: 평론가 점수·시음 후기 종합 (Claude API + 웹 검색) ----------
+const RESEARCH_TTL = 60 * 60 * 24 * 30; // 같은 와인·빈티지는 30일간 저장해 두고 다시 검색하지 않음
+const RESEARCH_PROMPT = `너는 와인 정보를 정리하는 리서처다. 사용자가 준 와인(이름·빈티지)에 대해 웹 검색으로 아래를 조사한다.
+1) 주요 평론가/평론지 점수: Robert Parker·Wine Advocate(RP/WA), Wine Spectator(WS), James Suckling(JS), Jancis Robinson(JR, 20점 만점), Vinous(VN, Antonio Galloni 등), Jeb Dunnuck(JD), Tim Atkin(TA), Decanter, Burghound, Inside Burgundy, Wine Enthusiast, Falstaff, Gambero Rosso 등. 점수마다 실제 점수를 준 평론가 이름(예: WA는 Lisa Perrotti-Brown, William Kelley 등)을 적는다.
+2) 음용 적기(평론가가 제시한 것을 우선, 출처 명시).
+3) 평론가·소비자 시음 후기의 공통 표현(향, 맛, 구조, 여운)을 한국어로 요약.
+4) 생산자, 국가, 산지, 품종, 종류(red/white/rose/sparkling/sweet/fortified/orange 중 하나).
+규칙: 검색 결과에서 확인한 것만 적는다. 확인하지 못한 점수·평론가는 비워 두고 지어내지 않는다. 빈티지가 다른 점수는 쓰지 않는다. 리테일러 페이지(wine.com, 수입사, 판매점)에 인용된 점수도 출처로 쓸 수 있다.
+마지막에 아래 형식의 JSON 하나만 \`\`\`json 코드블록으로 출력한다(설명 문장은 코드블록 앞에 짧게 써도 된다).
+{"name":"정식 와인명","producer":"","vintage":2019,"style":"red","grape":"","country":"","region":"",
+ "critics":[{"pub":"WA","critic":"평론가 이름","score":"97","note":"짧은 요지(한국어)","url":"출처 URL"}],
+ "average":95.5,
+ "window":{"from":2024,"to":2040,"source":"누가 제시했는지"},
+ "tasting":"시음 후기 종합 3~5문장(한국어)",
+ "consumer":"소비자 평가 요약(예: Vivino 평균 등, 확인된 경우만)",
+ "sources":[{"title":"","url":""}],
+ "caveats":"확인 못 한 것, 빈티지 혼동 가능성 등"}
+average는 100점 만점 점수만 평균(JR 20점제는 제외), 소수 첫째 자리.`;
+
+function researchKey(name, vintage){ return "research:" + (name + "|" + (vintage || "nv")).toLowerCase().replace(/\s+/g, " ").trim(); }
+function pickJson(text){
+  const m = text.match(/```json\s*([\s\S]*?)```/) || text.match(/(\{[\s\S]*\})\s*$/);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch(e){ return null; }
+}
+async function research(env, name, vintage){
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const messages = [{ role: "user", content: `와인: ${name}\n빈티지: ${vintage || "NV(빈티지 없음)"}` }];
+  let response;
+  for (let i = 0; i < 4; i++){
+    response = await client.beta.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      thinking: { type: "adaptive" },
+      output_config: { effort: "medium" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: RESEARCH_PROMPT,
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 8 }],
+      messages,
+    });
+    if (response.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: response.content });
+  }
+  if (response.stop_reason === "refusal") throw Object.assign(new Error("이 와인은 검색하지 못했습니다."), { status: 422 });
+  const text = response.content.filter(b => b.type === "text").map(b => b.text).join("\n");
+  const data = pickJson(text);
+  if (!data) throw Object.assign(new Error("결과를 정리하지 못했습니다. 다시 시도해 주세요."), { status: 502 });
+  const cites = [];
+  response.content.forEach(b => (b.citations || []).forEach(c => { if (c.url && !cites.some(x => x.url === c.url)) cites.push({ title: c.title || c.url, url: c.url }); }));
+  data.sources = [...(Array.isArray(data.sources) ? data.sources : []), ...cites].filter((x, i, a) => x && /^https?:\/\//.test(x.url || "") && a.findIndex(y => y.url === x.url) === i).slice(0, 15);
+  data.query = { name, vintage: vintage || null };
+  data.searchedAt = new Date().toISOString();
+  return data;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -95,6 +153,25 @@ export default {
       const salt = crypto.randomUUID();
       await env.WINE.put(AUTH_KEY, JSON.stringify({ salt, hash: await sha256(salt + pw), at: new Date().toISOString() }));
       return json({ ok: true });
+    }
+    if (p === "/api/research" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const name = body && typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
+      const vintage = body && /^\d{4}$/.test(String(body.vintage || "")) ? Number(body.vintage) : null;
+      if (name.length < 2) return json({ error: "와인 이름을 넣어 주세요." }, 400);
+      const key = researchKey(name, vintage);
+      if (!body.fresh){ const hit = await env.WINE.get(key, { type: "json" }); if (hit) return json({ ...hit, cached: true }); }
+      if (!env.ANTHROPIC_API_KEY) return json({ error: "Claude API 키가 아직 설정되지 않았습니다. Cloudflare 대시보드에서 ANTHROPIC_API_KEY 비밀값을 넣어 주세요." }, 503);
+      try {
+        const data = await research(env, name, vintage);
+        await env.WINE.put(key, JSON.stringify(data), { expirationTtl: RESEARCH_TTL });
+        return json(data);
+      } catch(e){
+        if (e instanceof Anthropic.AuthenticationError) return json({ error: "API 키가 올바르지 않습니다. Cloudflare에 넣은 ANTHROPIC_API_KEY를 확인해 주세요." }, 502);
+        if (e instanceof Anthropic.RateLimitError) return json({ error: "요청이 많아 잠시 막혔습니다. 1분 뒤 다시 시도해 주세요." }, 429);
+        if (e instanceof Anthropic.APIError) return json({ error: "Claude API 오류(" + (e.status || "연결") + "). 잠시 뒤 다시 시도해 주세요." }, 502);
+        return json({ error: e.message || "검색하지 못했습니다." }, e.status || 500);
+      }
     }
     if (p === "/api/photo" && request.method === "POST") {
       const type = request.headers.get("content-type") || "";

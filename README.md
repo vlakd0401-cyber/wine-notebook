@@ -21,3 +21,9 @@ Cloudflare Workers(정적 파일 + `worker.js` API)와 Workers KV로 동작합�
 - cellar: name, producer, vintage, style(red|white|rose|sparkling|sweet|fortified|orange), grape, country, region, qty, price, shop, buyDate, drinkFrom, drinkTo, location, memo, photo
 - notes: name, producer, vintage, style, grape, country, region, date, score(10점), place, price, pairing, nose, palate, memo, again(bool), photo, cellarId
 - wish: name, vintage, style, target, seenPrice, seenAt, link, memo
+
+## 와인 검색 (`POST /api/research`, 편집 모드 전용)
+- 본문 `{name, vintage, fresh?}` → Claude API(웹 검색)로 평론가 점수·평론가 이름·음용 적기·시음 후기를 조사해 JSON으로 돌려줌.
+- 결과는 KV `research:<이름>|<빈티지>`에 30일 저장(`fresh: true`면 새로 검색).
+- 필요: Worker 비밀값 `ANTHROPIC_API_KEY` (Cloudflare 대시보드 → Settings → Variables and Secrets). 코드·저장소에는 키를 두지 않음.
+- 정적 파일은 `public/`에서 제공. `@anthropic-ai/sdk`는 Workers Builds가 설치·번들.

@@ -1,0 +1,7 @@
+{
+  "name": "wine-notebook",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0"
+  }
+}
