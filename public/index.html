@@ -75,6 +75,7 @@ input.search{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 
 .ctab a,.srcs a{color:var(--ink-2)}
 .srcs{margin:0;padding-left:18px;font-size:12.5px;color:var(--ink-2)}
 .big{font-family:var(--f-num);font-size:30px;color:var(--claret);line-height:1}
+details.more{margin-top:12px}details.more summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink-2);margin-bottom:10px}
 .empty{padding:28px 20px;text-align:center;color:var(--ink-2);font-size:14px}
 .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}
 .status{font-size:12.5px;color:var(--ink-2)}
@@ -153,7 +154,7 @@ html,body{min-height:100%}
   try { token = localStorage.getItem("wine-token") || ""; } catch(e){}
   const H = () => ({"authorization": "Bearer " + token});
   async function api(path, method, body){ const r = await fetch(path, {method, headers: Object.assign({"content-type":"application/json"}, H()), body: body ? JSON.stringify(body) : undefined}); if (!r.ok){ const j = await r.json().catch(() => ({})); const e = new Error(j.error || ("HTTP " + r.status)); e.status = r.status; throw e; } return r.json(); }
-  async function saveItem(kind, id, item, also){ await api("/api/item", "POST", {kind, id, item, also}); await load(); }
+  async function saveItem(kind, id, item, also, enrich){ await api("/api/item", "POST", {kind, id, item, also, enrich: !!enrich}); await load(); }
   async function delItem(kind, id){ await api("/api/item", "DELETE", {kind, id}); await load(); }
 
   const FIELDS = {
@@ -216,6 +217,22 @@ html,body{min-height:100%}
     if (w.vintage) n.appendChild(el("span","vt", String(w.vintage)));
     return n;
   }
+  function infoPill(m, w){
+    if (w.enriching) m.appendChild(el("span","pill wait","정보 찾는 중…"));
+    else if (w.needsInfo) m.appendChild(el("span","pill past", w.enrichError ? "자동 채우기 실패" : "정보 대기"));
+  }
+  async function runEnrich(kind, w){
+    let msg = "";
+    try { const j = await api("/api/enrich", "POST", {kind, id: w._id}); if (!j.apiKey) msg = "자동 채우기에는 Claude API 키가 필요합니다. 키를 넣기 전에는 채팅에서 Claude에게 '와인 수첩 정보 채워줘'라고 하면 대신 채웁니다."; }
+    catch(e){ msg = "자동 채우기를 시작하지 못했습니다. " + (e.message || ""); }
+    await load(); if (msg) setStatus(msg, true);
+  }
+  let pollT = null, pollN = 0;
+  function schedulePoll(){
+    const busy = ["cellar","wish"].some(k => S[k].some(x => x.enriching));
+    clearTimeout(pollT); if (!busy){ pollN = 0; return; }
+    if (++pollN > 30) return; pollT = setTimeout(load, 6000);
+  }
   function subLine(w){ return el("div","sub", [w.producer, [w.region, w.country].filter(Boolean).join(", "), w.grape].filter(Boolean).join(" · ")); }
   function btn(label, cls, fn){ const b = el("button","btn" + (cls ? " " + cls : ""), label); b.type = "button"; b.addEventListener("click", fn); return b; }
   function empty(title, text){ const d = el("div","empty"); d.appendChild(el("b", null, title)); d.appendChild(document.createTextNode(text)); return d; }
@@ -235,6 +252,7 @@ html,body{min-height:100%}
       const body = el("div"); body.style.minWidth = "0"; body.appendChild(nameLine(w)); body.appendChild(subLine(w));
       const m = el("div","meta"); const ws = windowState(w);
       if (w.sample) m.appendChild(el("span","pill ex","예시"));
+      infoPill(m, w);
       if (ws) m.appendChild(el("span","pill " + ws[0], ws[1]));
       if (w.wsScore) m.appendChild(el("span","pill crit", "평론가 평균 " + w.wsScore));
       if (w.price) m.appendChild(el("span","pill", won(w.price)));
@@ -251,12 +269,14 @@ html,body{min-height:100%}
       }
       if (w.critics) body.appendChild(el("p","crit-line", w.critics));
       if (w.windowSrc) body.appendChild(el("p","win-src", "음용 적기: " + w.windowSrc));
+      if (w.tasting) body.appendChild(el("p","win-src", "시음 후기 요약: " + w.tasting));
       if (w.memo) body.appendChild(el("p","note-text", w.memo));
       r.appendChild(body);
       const side = el("div","side"); const qn = el("div","qty", String(Number(w.qty) || 0)); qn.appendChild(el("small", null, "병")); side.appendChild(qn);
       if (editor){ const acts = el("div","acts");
       acts.appendChild(btn("마셨어요", "primary", () => drink(w)));
       acts.appendChild(btn("수정", "", () => openForm("cellar", w)));
+      if (!w.enriching && !w.sample && (!w.drinkFrom || !w.critics || !w.photo)) acts.appendChild(btn("정보 채우기", "", () => runEnrich("cellar", w)));
       acts.appendChild(btn("평점 찾기", "", () => { SR.name = w.name; SR.vintage = w.vintage || ""; SR.result = null; SR.err = ""; location.hash = "search"; }));
       side.appendChild(acts); } r.appendChild(side); list.appendChild(r);
     });
@@ -335,6 +355,7 @@ html,body{min-height:100%}
       const body = el("div"); body.style.minWidth = "0"; body.appendChild(nameLine(w));
       const m = el("div","meta");
       if (w.sample) m.appendChild(el("span","pill ex","예시"));
+      infoPill(m, w);
       if (w.target) m.appendChild(el("span","pill", "목표 " + won(w.target)));
       if (w.seenPrice) m.appendChild(el("span","pill " + (w.target && Number(w.seenPrice) <= Number(w.target) ? "ready" : ""), "최근 " + won(w.seenPrice) + (w.seenAt ? " · " + w.seenAt : "")));
       body.appendChild(m);
@@ -449,7 +470,11 @@ html,body{min-height:100%}
     const data = Object.assign({}, preset || {}, item || {});
     if (kind === "notes" && !data.date) data.date = today();
     if (kind === "cellar" && data.qty == null) data.qty = 1;
-    const g = el("div","fgrid");
+    const quick = !item && (kind === "cellar" || kind === "wish");
+    const QUICK = {cellar: ["name","vintage","qty","price","shop","buyDate","photo"], wish: ["name","vintage","target","link"]};
+    if (quick) f.appendChild(el("p","sub","이름과 빈티지만 넣어도 됩니다. 저장하면 생산자·산지·품종·평론가 점수·음용 적기·시음 후기·라벨 사진을 자동으로 찾아 채웁니다(30초~1분)."));
+    const g = el("div","fgrid"); const gMore = el("div","fgrid");
+    const place = key => (quick && !QUICK[kind].includes(key)) ? gMore : g;
     let photoId = data.photo || "";
     FIELDS[kind].forEach(([key, label, type, req, cls]) => {
       const l = el("label","fl" + (cls ? " " + cls : "") + (type === "check" ? " check" : ""));
@@ -469,15 +494,16 @@ html,body{min-height:100%}
           catch(e){ errBox.textContent = "사진을 올리지 못했습니다. 다른 사진으로 다시 시도해 주세요."; }
         });
         l.appendChild(document.createTextNode(label));
-        l.appendChild(inp); l.appendChild(prev); g.appendChild(l); return;
+        l.appendChild(inp); l.appendChild(prev); place(key).appendChild(l); return;
       }
       else { inp = el("input"); inp.type = type; if (type === "number") inp.inputMode = "numeric"; inp.value = data[key] ?? ""; }
       inp.id = "f-" + key; inp.name = key; if (req) inp.required = true;
       if (type === "check"){ l.appendChild(inp); l.appendChild(document.createTextNode(label)); }
       else { l.appendChild(document.createTextNode(label)); l.appendChild(inp); }
-      g.appendChild(l);
+      place(key).appendChild(l);
     });
     f.appendChild(g);
+    if (quick){ const det = el("details","more"); det.appendChild(el("summary", null, "직접 입력할 항목 더 보기 (선택)")); det.appendChild(gMore); f.appendChild(det); }
     const errBox = el("div","err"); f.appendChild(errBox);
     const acts = el("div","factions");
     if (item) acts.appendChild(btn("삭제", "danger", async () => { if (!confirmDel.armed){ confirmDel.armed = true; confirmDel.textContent = "한 번 더 누르면 삭제"; return; } try { await delItem(kind, item._id); $("#dlg").close(); } catch(e){ errBox.textContent = "삭제하지 못했습니다."; } }));
@@ -500,7 +526,7 @@ html,body{min-height:100%}
       try {
         if (kind === "notes" && preset && preset.cellarId) out.cellarId = preset.cellarId;
         const also = pendingAlso; pendingAlso = null;
-        await saveItem(kind, editing.id, out, also);
+        await saveItem(kind, editing.id, out, also, quick);
         $("#dlg").close();
       } catch(err){ errBox.textContent = err && err.status === 401 ? "비밀번호가 맞지 않습니다. 편집 모드를 다시 켜 주세요." : "저장하지 못했습니다. " + (err && err.message || ""); save.disabled = false; }
     };
@@ -528,6 +554,7 @@ html,body{min-height:100%}
       ["cellar","notes","wish"].forEach(k => { S[k] = Array.isArray(j[k]) ? j[k] : []; loaded[k] = true; });
       editor = !!j.editor; if (token && !editor){ token = ""; try { localStorage.removeItem("wine-token"); } catch(e){} }
       setStatus("");
+      schedulePoll();
     } catch(e){ ["cellar","notes","wish"].forEach(k => loaded[k] = true); setStatus("기록을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.", true); }
     render();
   }

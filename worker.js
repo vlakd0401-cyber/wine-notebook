@@ -71,6 +71,7 @@ const RESEARCH_PROMPT = `너는 와인 정보를 정리하는 리서처다. 사�
  "tasting":"시음 후기 종합 3~5문장(한국어)",
  "consumer":"소비자 평가 요약(예: Vivino 평균 등, 확인된 경우만)",
  "sources":[{"title":"","url":""}],
+ "image":"이 와인 병·라벨 사진이 있는 이미지 URL(판매처·와이너리 페이지에서 확인된 경우만, 없으면 빈 문자열)",
  "caveats":"확인 못 한 것, 빈티지 혼동 가능성 등"}
 average는 100점 만점 점수만 평균(JR 20점제는 제외), 소수 첫째 자리.`;
 
@@ -111,8 +112,71 @@ async function research(env, name, vintage){
   return data;
 }
 
+// ---------- 자동 정보 채우기: 이름·빈티지만 넣어도 나머지를 채움 ----------
+async function ogImage(url){
+  try {
+    const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36" }, redirect: "follow" });
+    if (!r.ok || !(r.headers.get("content-type") || "").includes("html")) return "";
+    const t = (await r.text()).slice(0, 300000);
+    const m = t.match(/<meta[^>]+(?:property|name)=["']og:image["'][^>]*content=["']([^"']+)["']/i) || t.match(/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']og:image["']/i);
+    return m ? new URL(m[1].replace(/&amp;/g, "&"), url).href : "";
+  } catch(e){ return ""; }
+}
+async function storeImage(env, url){
+  try {
+    const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0" } });
+    const type = (r.headers.get("content-type") || "").split(";")[0].trim();
+    if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return "";
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength < 3000 || buf.byteLength > 5 * 1024 * 1024) return "";
+    const id = newId();
+    await env.WINE.put("photo:" + id, buf, { metadata: { type, src: url } });
+    return id;
+  } catch(e){ return ""; }
+}
+async function findLabel(env, data){
+  const cands = [];
+  if (data.image && /^https?:\/\//.test(data.image)) cands.push(data.image);
+  for (const s of (data.sources || []).slice(0, 6)){ const im = await ogImage(s.url); if (im) cands.push(im); }
+  for (const u of cands){ const id = await storeImage(env, u); if (id) return id; }
+  return "";
+}
+function criticsText(r){ return (r.critics || []).filter(c => c && c.score).map(c => `${c.pub} ${c.score}` + (c.critic ? ` (${c.critic})` : "")).join(", "); }
+async function patchItem(env, kind, id, fn){
+  const d = await load(env); const list = d[kind]; const i = list.findIndex(x => x._id === id);
+  if (i < 0) return null;
+  list[i] = fn({ ...list[i] }); d.version += 1; d.updatedAt = new Date().toISOString();
+  await save(env, d); return list[i];
+}
+async function enrich(env, kind, id){
+  const d = await load(env); const it = d[kind].find(x => x._id === id);
+  if (!it) return;
+  if (!env.ANTHROPIC_API_KEY){ await patchItem(env, kind, id, x => { delete x.enriching; x.needsInfo = true; return x; }); return; }
+  try {
+    const key = researchKey(it.name, it.vintage);
+    let r = await env.WINE.get(key, { type: "json" });
+    if (!r){ r = await research(env, it.name, /^\d{4}$/.test(String(it.vintage || "")) ? Number(it.vintage) : null); await env.WINE.put(key, JSON.stringify(r), { expirationTtl: RESEARCH_TTL }); }
+    const photo = it.photo ? "" : await findLabel(env, r);
+    await patchItem(env, kind, id, x => {
+      const fill = (k, v) => { if ((x[k] === undefined || x[k] === "") && v !== undefined && v !== null && v !== "") x[k] = v; };
+      fill("producer", r.producer); fill("country", r.country); fill("region", r.region); fill("grape", r.grape);
+      if (["red","white","rose","sparkling","sweet","fortified","orange"].includes(r.style)) fill("style", r.style);
+      fill("vintage", r.vintage);
+      if (kind === "cellar"){
+        fill("wsScore", typeof r.average === "number" ? r.average : undefined); fill("critics", criticsText(r));
+        if (r.window){ fill("drinkFrom", r.window.from); fill("drinkTo", r.window.to); fill("windowSrc", r.window.source); }
+      }
+      fill("tasting", r.tasting); fill("photo", photo);
+      x.enrichedAt = new Date().toISOString(); delete x.enriching; delete x.needsInfo; delete x.enrichError;
+      return x;
+    });
+  } catch(e){
+    await patchItem(env, kind, id, x => { delete x.enriching; x.needsInfo = true; x.enrichError = String(e.message || e).slice(0, 120); return x; });
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
     if (!p.startsWith("/api/") && !p.startsWith("/photo/")) return env.ASSETS.fetch(request);
@@ -173,6 +237,14 @@ export default {
         return json({ error: e.message || "검색하지 못했습니다." }, e.status || 500);
       }
     }
+    if (p === "/api/enrich" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      if (!body || !["cellar","wish"].includes(body.kind) || typeof body.id !== "string") return json({ error: "잘못된 요청입니다." }, 400);
+      const x = await patchItem(env, body.kind, body.id, y => { y.enriching = true; delete y.needsInfo; return y; });
+      if (!x) return json({ error: "없는 기록입니다." }, 404);
+      ctx.waitUntil(enrich(env, body.kind, body.id));
+      return json({ ok: true, apiKey: !!env.ANTHROPIC_API_KEY });
+    }
     if (p === "/api/photo" && request.method === "POST") {
       const type = request.headers.get("content-type") || "";
       if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(type)) return json({ error: "이미지 파일만 올릴 수 있습니다." }, 415);
@@ -196,7 +268,8 @@ export default {
         const id = typeof body.id === "string" && /^[a-z0-9-]{3,60}$/.test(body.id) ? body.id : newId();
         const i = list.findIndex(x => x._id === id);
         const now = new Date().toISOString();
-        if (i >= 0) list[i] = { ...item, _id: id, createdAt: list[i].createdAt || now, updatedAt: now };
+        const KEEP = ["tasting", "enrichedAt"];
+        if (i >= 0){ KEEP.forEach(k => { if (item[k] === undefined && list[i][k] !== undefined) item[k] = list[i][k]; }); list[i] = { ...item, _id: id, createdAt: list[i].createdAt || now, updatedAt: now }; }
         else list.push({ ...item, _id: id, createdAt: item.createdAt || now });
         body.id = id;
       }
@@ -206,9 +279,12 @@ export default {
         if (body.also.delete) d[body.also.kind] = l2.filter(x => x._id !== body.also.id);
         else { const j = l2.findIndex(x => x._id === body.also.id); if (j >= 0 && body.also.patch) l2[j] = { ...l2[j], ...clean(body.also.patch) }; }
       }
+      const wantEnrich = request.method === "POST" && body.enrich === true && (body.kind === "cellar" || body.kind === "wish");
+      if (wantEnrich){ const x = d[body.kind].find(y => y._id === body.id); if (x){ x.enriching = true; delete x.needsInfo; } }
       d.version += 1; d.updatedAt = new Date().toISOString();
       await save(env, d);
-      return json({ ok: true, id: body.id, version: d.version });
+      if (wantEnrich) ctx.waitUntil(enrich(env, body.kind, body.id));
+      return json({ ok: true, id: body.id, version: d.version, enriching: wantEnrich });
     }
     return json({ error: "없는 요청입니다." }, 404);
   }
