@@ -225,7 +225,7 @@ export default {
       if (name.length < 2) return json({ error: "와인 이름을 넣어 주세요." }, 400);
       const key = researchKey(name, vintage);
       if (!body.fresh){ const hit = await env.WINE.get(key, { type: "json" }); if (hit) return json({ ...hit, cached: true }); }
-      if (!env.ANTHROPIC_API_KEY) return json({ error: "Claude API 키가 아직 설정되지 않았습니다. Cloudflare 대시보드에서 ANTHROPIC_API_KEY 비밀값을 넣어 주세요." }, 503);
+      if (!env.ANTHROPIC_API_KEY) return json({ error: "이 사이트의 자동 검색은 꺼져 있습니다. 채팅에서 Claude에게 \"와인 이름·빈티지 평점 찾아줘\"라고 하면 찾아서 셀러에 채워 둡니다." }, 503);
       try {
         const data = await research(env, name, vintage);
         await env.WINE.put(key, JSON.stringify(data), { expirationTtl: RESEARCH_TTL });

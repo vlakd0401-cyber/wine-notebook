@@ -223,7 +223,7 @@ html,body{min-height:100%}
   }
   async function runEnrich(kind, w){
     let msg = "";
-    try { const j = await api("/api/enrich", "POST", {kind, id: w._id}); if (!j.apiKey) msg = "자동 채우기에는 Claude API 키가 필요합니다. 키를 넣기 전에는 채팅에서 Claude에게 '와인 수첩 정보 채워줘'라고 하면 대신 채웁니다."; }
+    try { const j = await api("/api/enrich", "POST", {kind, id: w._id}); if (!j.apiKey) msg = "'정보 대기'인 와인은 채팅에서 Claude에게 '와인 수첩 정보 채워줘'라고 하면 찾아서 채웁니다."; }
     catch(e){ msg = "자동 채우기를 시작하지 못했습니다. " + (e.message || ""); }
     await load(); if (msg) setStatus(msg, true);
   }
@@ -472,7 +472,7 @@ html,body{min-height:100%}
     if (kind === "cellar" && data.qty == null) data.qty = 1;
     const quick = !item && (kind === "cellar" || kind === "wish");
     const QUICK = {cellar: ["name","vintage","qty","price","shop","buyDate","photo"], wish: ["name","vintage","target","link"]};
-    if (quick) f.appendChild(el("p","sub","이름과 빈티지만 넣어도 됩니다. 저장하면 생산자·산지·품종·평론가 점수·음용 적기·시음 후기·라벨 사진을 자동으로 찾아 채웁니다(30초~1분)."));
+    if (quick) f.appendChild(el("p","sub","이름과 빈티지만 넣어도 됩니다. 나머지(생산자·산지·품종·평론가 점수·음용 적기·시음 후기·라벨 사진)는 채팅에서 Claude에게 '와인 수첩 정보 채워줘'라고 하면 찾아서 채웁니다."));
     const g = el("div","fgrid"); const gMore = el("div","fgrid");
     const place = key => (quick && !QUICK[kind].includes(key)) ? gMore : g;
     let photoId = data.photo || "";
