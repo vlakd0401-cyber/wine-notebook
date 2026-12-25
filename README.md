@@ -19,7 +19,7 @@ Cloudflare Workers(정적 파일 + `worker.js` API)와 Workers KV로 동작합�
 
 ## 데이터 형식
 - cellar: name, producer, vintage, style(red|white|rose|sparkling|sweet|fortified|orange), grape, country, region, qty, price, shop, buyDate, drinkFrom, drinkTo, location, memo, photo
-- notes: name, producer, vintage, style, grape, country, region, date, score(10점), place, price, pairing, nose, palate, memo, again(bool), photo, cellarId
+- notes: name, producer, vintage, style, grape, country, region, date, score(100점), place, price, pairing, nose, palate, memo, again(bool), photo, cellarId
 - wish: name, vintage, style, target, seenPrice, seenAt, link, memo
 
 ## 와인 검색 (`POST /api/research`, 편집 모드 전용)

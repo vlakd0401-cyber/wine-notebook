@@ -174,7 +174,7 @@ html,body{min-height:100%}
     notes: [
       ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
       ["style","종류","style"],["grape","품종","text"],["country","국가","text"],["region","산지","text"],
-      ["date","마신 날","date"],["score","점수(10점 만점)","score"],["place","장소·함께한 사람","text"],["price","가격(원)","number"],
+      ["date","마신 날","date"],["score","점수(100점 만점)","score"],["place","장소·함께한 사람","text"],["price","가격(원)","number"],
       ["pairing","곁들인 음식","text","","full"],["nose","향","text","","full"],["palate","맛·여운","text","","full"],
       ["memo","한 줄 평","textarea","","full"],["again","다시 사고 싶음","check","","full"],["photo","라벨 사진","photo","","full"]],
     wish: [
@@ -350,7 +350,7 @@ html,body{min-height:100%}
       parts.forEach(([k, v]) => body.appendChild(el("p","note-text", k + " · " + v)));
       if (n.memo) body.appendChild(el("p","note-text", n.memo));
       r.appendChild(body);
-      const side = el("div","side"); const sc = el("div","score", n.score != null && n.score !== "" ? Number(n.score).toFixed(1) : "–"); sc.appendChild(el("small", null, "/10")); side.appendChild(sc);
+      const side = el("div","side"); const sc = el("div","score", n.score != null && n.score !== "" ? String(Math.round(Number(n.score))) : "–"); sc.appendChild(el("small", null, "/100")); side.appendChild(sc);
       if (editor){ const acts = el("div","acts"); acts.appendChild(btn("수정", "", () => openForm("notes", n))); side.appendChild(acts); }
       r.appendChild(side); list.appendChild(r);
     });
@@ -380,7 +380,7 @@ html,body{min-height:100%}
     [["시음 기록", real.length + "회"], ["평균 점수", avg(real) == null ? "–" : avg(real).toFixed(1)], ["재구매 의향", real.filter(n => n.again).length + "병"], ].concat(editor ? [["셀러 가치(구입가)", spent ? Math.round(spent/10000).toLocaleString("ko-KR") + "만원" : "–"]] : [])
       .forEach(([k, v]) => { const d = el("div","kpi"); d.appendChild(el("span", null, k)); d.appendChild(el("b", null, v)); kp.appendChild(d); });
     root.appendChild(kp);
-    if (best){ const p = el("section","panel"); p.appendChild(el("h2", null, "가장 높게 준 와인")); const r = el("div"); r.appendChild(nameLine(best)); r.appendChild(subLine(best)); r.appendChild(el("p","note-text", `${Number(best.score).toFixed(1)}점${best.memo ? " · " + best.memo : ""}`)); p.appendChild(r); root.appendChild(p); }
+    if (best){ const p = el("section","panel"); p.appendChild(el("h2", null, "가장 높게 준 와인")); const r = el("div"); r.appendChild(nameLine(best)); r.appendChild(subLine(best)); r.appendChild(el("p","note-text", `${Math.round(Number(best.score))}점${best.memo ? " · " + best.memo : ""}`)); p.appendChild(r); root.appendChild(p); }
     const g = el("div","grid2");
     g.appendChild(barPanel("품종별 평균 점수", groupAvg("grape")));
     g.appendChild(barPanel("국가별 평균 점수", groupAvg("country")));
@@ -527,7 +527,7 @@ html,body{min-height:100%}
       if (type === "style"){ inp = el("select"); inp.appendChild(new Option("선택", "")); Object.entries(STYLE).forEach(([k, v]) => inp.appendChild(new Option(v[0], k))); inp.value = data[key] || ""; }
       else if (type === "textarea"){ inp = el("textarea"); inp.value = data[key] || ""; }
       else if (type === "check"){ inp = el("input"); inp.type = "checkbox"; inp.checked = !!data[key]; }
-      else if (type === "score"){ inp = el("input"); inp.type = "number"; inp.min = "0"; inp.max = "10"; inp.step = "0.5"; inp.inputMode = "decimal"; inp.value = data[key] ?? ""; }
+      else if (type === "score"){ inp = el("input"); inp.type = "number"; inp.min = "0"; inp.max = "100"; inp.step = "1"; inp.inputMode = "numeric"; inp.placeholder = "예: 92"; inp.value = data[key] ?? ""; }
       else if (type === "photo"){
         inp = el("input"); inp.type = "file"; inp.accept = "image/*";
         const prev = el("img","photo-prev"); prev.alt = "라벨 사진 미리보기"; prev.hidden = !photoId; if (photoId) prev.src = "/photo/" + photoId;
