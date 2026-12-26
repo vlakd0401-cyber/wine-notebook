@@ -108,6 +108,11 @@ form.f h2{font-family:var(--f-display);font-size:19px;margin:0}
 label.fl{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--ink-2);min-width:0}
 label.fl input,label.fl select,label.fl textarea{font:inherit;font-size:14.5px;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;width:100%;min-width:0}
 label.fl textarea{min-height:76px;resize:vertical}
+div.fl{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:600;color:var(--ink-2);min-width:0}
+.satg{display:flex;flex-wrap:wrap;gap:6px}
+.satg .chip{font-size:12.5px;padding:5px 10px}
+.fhint{font-size:12px;font-weight:400;color:var(--ink-2)}
+.fsec{grid-column:1/-1;margin:6px 0 -2px;font-size:13px;font-weight:700;color:var(--ink)}
 .check{flex-direction:row!important;align-items:center;gap:8px!important}
 .check input{width:auto!important}
 .factions{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:var(--surface);padding-top:8px}
@@ -174,14 +179,28 @@ html,body{min-height:100%}
     notes: [
       ["name","와인 이름","text",true,"full"],["producer","생산자","text"],["vintage","빈티지","number"],
       ["style","종류","style"],["grape","품종","text"],["country","국가","text"],["region","산지","text"],
-      ["date","마신 날","date"],["score","점수(100점 만점)","score"],["place","장소·함께한 사람","text"],["price","가격(원)","number"],
-      ["pairing","곁들인 음식","text","","full"],["nose","향","text","","full"],["palate","맛·여운","text","","full"],
-      ["memo","한 줄 평","textarea","","full"],["again","다시 사고 싶음","check","","full"],["photo","라벨 사진","photo","","full"]],
+      ["date","마신 날","date"],["place","장소·함께한 사람","text"],["price","가격(원)","number"],
+      ["_s1","구조 (WSET)","sec"],["sweetness","당도","sat","","full"],["acidity","산도","sat","","full"],["tannin","타닌","sat","","full"],["body","바디","sat","","full"],["finish","여운","sat","","full"],
+      ["_s2","품질 평가","sec"],["quality","품질 등급 (WSET)","grade","","full"],["score","점수(100점 만점)","score"],["readiness","숙성 단계","sat","","full"],
+      ["blic","품질 근거 (균형·여운·강도·복합미)","text","","full"],
+      ["_s3","시음 메모","sec"],["nose","향","text","","full"],["palate","맛","text","","full"],["pairing","곁들인 음식","text","","full"],
+      ["memo","한 줄 평·개성","textarea","","full"],["again","다시 사고 싶음","check","","full"],["photo","라벨 사진","photo","","full"]],
     wish: [
       ["name","와인 이름","text",true,"full"],["vintage","빈티지","number"],["style","종류","style"],
       ["target","목표가(원)","number"],["seenPrice","최근 본 가격(원)","number"],["seenAt","본 곳","text"],
       ["link","판매 링크(https://)","text","","full"],["memo","메모","textarea","","full"]]
   };
+  const L5 = ["low","medium(-)","medium","medium(+)","high"], K5 = ["낮음","중(−)","중","중(+)","높음"];
+  const SAT = {
+    sweetness: [["dry","드라이"],["off-dry","오프드라이"],["medium-dry","미디엄 드라이"],["medium-sweet","미디엄 스위트"],["sweet","스위트"],["luscious","러셔스"]],
+    acidity: L5.map((v, i) => [v, K5[i]]), tannin: L5.map((v, i) => [v, K5[i]]),
+    body: [["light","가벼움"],["medium(-)","중(−)"],["medium","중"],["medium(+)","중(+)"],["full","풍부함"]],
+    finish: [["short","짧음"],["medium(-)","중(−)"],["medium","중"],["medium(+)","중(+)"],["long","김"]],
+    readiness: [["too young","아직 어림"],["can drink, has potential","지금 OK·숙성 여력"],["drink now","지금 마실 때"],["too old","지남"]]
+  };
+  const GRADES = [["faulty","결함",null],["poor","미흡",[60,79]],["acceptable","무난",[80,84]],["good","좋음",[85,89]],["very good","매우 좋음",[90,94]],["outstanding","탁월",[95,100]]];
+  const satLabel = (k, v) => ((SAT[k] || []).find(x => x[0] === v) || [, v])[1];
+  const gradeOf = v => GRADES.find(g => g[0] === v);
   const TITLES = {cellar:"셀러에 추가", notes:"시음 기록", wish:"위시리스트에 추가"};
   const NUMS = ["vintage","qty","price","drinkFrom","drinkTo","score","target","seenPrice","wsScore"];
 
@@ -344,8 +363,13 @@ html,body{min-height:100%}
       if (n.date) m.appendChild(el("span","pill", n.date));
       if (n.place) m.appendChild(el("span","pill", n.place));
       if (n.price) m.appendChild(el("span","pill", won(n.price)));
+      if (n.quality){ const g = gradeOf(n.quality); m.appendChild(el("span","pill crit", "WSET " + (g ? g[1] : n.quality))); }
+      if (n.readiness) m.appendChild(el("span","pill", satLabel("readiness", n.readiness)));
       if (n.again) m.appendChild(el("span","pill ready","재구매 의향"));
       body.appendChild(m);
+      const st = [["당도","sweetness"],["산도","acidity"],["타닌","tannin"],["바디","body"],["여운","finish"]].filter(([, k]) => n[k]).map(([t, k]) => t + " " + satLabel(k, n[k]));
+      if (st.length) body.appendChild(el("p","note-text", "구조 · " + st.join(" · ")));
+      if (n.blic) body.appendChild(el("p","note-text", "품질 근거 · " + n.blic));
       const parts = [["향", n.nose], ["맛", n.palate], ["음식", n.pairing]].filter(x => x[1]);
       parts.forEach(([k, v]) => body.appendChild(el("p","note-text", k + " · " + v)));
       if (n.memo) body.appendChild(el("p","note-text", n.memo));
@@ -522,6 +546,29 @@ html,body{min-height:100%}
     const place = key => (quick && !QUICK[kind].includes(key)) ? gMore : g;
     let photoId = data.photo || "";
     FIELDS[kind].forEach(([key, label, type, req, cls]) => {
+      if (type === "sec"){ place(key).appendChild(el("div","fsec", label)); return; }
+      if (type === "sat" || type === "grade"){
+        const box = el("div","fl full"); box.appendChild(document.createTextNode(label));
+        const hid = el("input"); hid.type = "hidden"; hid.id = "f-" + key; hid.value = data[key] || "";
+        const row = el("div","satg"); const hint = el("span","fhint");
+        const opts = type === "grade" ? GRADES.map(g => [g[0], g[1]]) : SAT[key];
+        const showHint = () => { const g = type === "grade" && gradeOf(hid.value); hint.textContent = g && g[2] ? `권장 점수 ${g[2][0]}–${g[2][1]}점` : ""; };
+        opts.forEach(([v, t]) => {
+          const c = el("button","chip", t); c.type = "button"; c.setAttribute("aria-pressed", String(hid.value === v));
+          c.addEventListener("click", () => {
+            hid.value = hid.value === v ? "" : v;
+            row.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", String(x === c && hid.value === v)));
+            if (type === "grade"){
+              const g = gradeOf(hid.value), s = f.querySelector("#f-score");
+              if (g && g[2] && s){ const cur = Number(s.value); if (!s.value || isNaN(cur) || cur < g[2][0] || cur > g[2][1]) s.value = g[0] === "poor" ? 75 : g[2][0] + 2; }
+              showHint();
+            }
+          });
+          row.appendChild(c);
+        });
+        box.appendChild(row); box.appendChild(hid); if (type === "grade"){ showHint(); box.appendChild(hint); }
+        place(key).appendChild(box); return;
+      }
       const l = el("label","fl" + (cls ? " " + cls : "") + (type === "check" ? " check" : ""));
       let inp;
       if (type === "style"){ inp = el("select"); inp.appendChild(new Option("선택", "")); Object.entries(STYLE).forEach(([k, v]) => inp.appendChild(new Option(v[0], k))); inp.value = data[key] || ""; }
@@ -560,6 +607,7 @@ html,body{min-height:100%}
       const out = {};
       FIELDS[kind].forEach(([key, , type]) => {
         if (type === "photo"){ if (photoId) out.photo = photoId; return; }
+        if (type === "sec") return;
         const n = f.querySelector("#f-" + key); if (!n) return;
         if (type === "check"){ out[key] = n.checked; return; }
         let v = n.value.trim(); if (v === ""){ return; }
