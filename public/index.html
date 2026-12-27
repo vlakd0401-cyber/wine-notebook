@@ -107,6 +107,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-size:13px;
 .pie svg path,.pie li{cursor:pointer}
 .pie li.sel{background:var(--claret-soft);outline:1px solid var(--claret)}
 .pie svg.picked path{opacity:.35}.pie svg.picked path.sel{opacity:1}
+.pie .ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.pie .ph h2{margin:0}
 .pick{margin-top:12px}.pick .ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .pick .ph h2{margin:0}.pick .row .thumb{width:56px;height:72px}.pick .row .thumb.pic{width:56px;height:72px}
 .pie .det{margin-top:8px;font-size:12px;color:var(--ink-2);line-height:1.6}
@@ -420,15 +421,16 @@ html,body{min-height:100%}
     const r = (w.region || "").trim(); if (!r) return "";
     const hit = REGION_MAP.find(([re]) => re.test(r)); return hit ? hit[1] : r;
   }
-  let pieSel = null;
-  function piePanel(title, key, note, onPick){
+  let pieSel = null, styleDrill = null;
+  function piePanel(title, key, note, onPick, opts){
+    opts = opts || {}; const flt = opts.filter || (() => true);
     const m = new Map(), det = new Map();
-    S.cellar.forEach(w => { const q = Number(w.qty) || 0; if (!q) return; const k = key(w) || "미상"; m.set(k, (m.get(k) || 0) + q);
+    S.cellar.forEach(w => { const q = Number(w.qty) || 0; if (!q || !flt(w)) return; const k = key(w) || "미상"; m.set(k, (m.get(k) || 0) + q);
       if (key === broadRegion){ const d = det.get(k) || new Map(); const sub = (w.region || "").replace(/,.*$/, "").trim(); d.set(sub, (d.get(sub) || 0) + q); det.set(k, d); } });
     let rows = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const total = rows.reduce((s, r) => s + r[1], 0);
-    const MAX = 7; if (rows.length > MAX){ const rest = rows.slice(MAX - 1); rows = rows.slice(0, MAX - 1).concat([["기타 (" + rest.length + "곳)", rest.reduce((s, r) => s + r[1], 0), rest.map(r => r[0] + " " + r[1]).join(", "), rest.map(r => r[0])]]); }
-    const p = el("section","panel pie"); p.appendChild(el("h2", null, title));
+    const MAX = 7; if (rows.length > MAX){ const rest = rows.slice(MAX - 1); rows = rows.slice(0, MAX - 1).concat([["기타 (" + rest.length + (opts.unit || "곳") + ")", rest.reduce((s, r) => s + r[1], 0), rest.map(r => r[0] + " " + r[1]).join(", "), rest.map(r => r[0])]]); }
+    const p = el("section","panel pie"); const hd = el("div","ph"); hd.appendChild(el("h2", null, title)); if (opts.back) hd.appendChild(opts.back); p.appendChild(hd);
     if (!total){ p.appendChild(el("p","sub","셀러에 와인이 쌓이면 표시됩니다.")); return p; }
     const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "-1 -1 2 2"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", title + " 원 그래프");
     const ul = el("ul"); let a0 = -Math.PI / 2; const pairs = [];
@@ -445,7 +447,7 @@ html,body{min-height:100%}
       const tt = document.createElementNS(NS, "title"); tt.textContent = `${k} · ${v}병 · ${pct}%`; path.appendChild(tt); svg.appendChild(path);
       const li = el("li"); const sw = el("i"); sw.style.background = color; li.appendChild(sw); li.appendChild(el("span", null, k)); li.appendChild(el("b", null, v + "병")); li.appendChild(el("span","pc", pct + "%"));
       const sub = det.get(k); li.title = extra || (sub && sub.size > 1 ? [...sub.entries()].sort((x, y) => y[1] - x[1]).map(([s, n]) => s + " " + n).join(", ") : "");
-      const pick = () => { const same = pieSel && pieSel.title === title && pieSel.label === k; pieSel = same ? null : {title, label: k}; onPick(same ? null : {title, label: k, keys: keys || [k], key}); };
+      const pick = () => { const same = pieSel && pieSel.title === title && pieSel.label === k; pieSel = same ? null : {title, label: k}; onPick(same ? null : {title, label: (opts.prefix || "") + k, keys: keys || [k], key, filter: flt, drill: opts.drill ? opts.drill(k) : null}); };
       [path, li].forEach(n => n.addEventListener("click", pick));
       li.tabIndex = 0; li.setAttribute("role", "button"); li.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); pick(); } });
       if (pieSel && pieSel.title === title && pieSel.label === k){ path.classList.add("sel"); li.classList.add("sel"); svg.classList.add("picked"); }
@@ -457,7 +459,7 @@ html,body{min-height:100%}
     pairs.forEach(([path, li]) => { const on = () => { svg.classList.add("hov"); path.classList.add("on"); li.classList.add("on"); }, off = () => { svg.classList.remove("hov"); path.classList.remove("on"); li.classList.remove("on"); };
       [path, li].forEach(n => { n.addEventListener("mouseenter", on); n.addEventListener("mouseleave", off); }); });
     const wrap = el("div","pwrap"); wrap.appendChild(svg); wrap.appendChild(ul); p.appendChild(wrap);
-    const top = rows[0]; p.appendChild(el("p","det", `가장 많은 곳: ${top[0]} ${Math.round(top[1] / total * 100)}%` + (note ? " · " + note : "") + " · 누르면 해당 와인 목록"));
+    const top = rows[0]; p.appendChild(el("p","det", `가장 많은 곳: ${top[0]} ${Math.round(top[1] / total * 100)}%` + (note ? " · " + note : "") + " · " + (opts.hint || "누르면 해당 와인 목록")));
     return p;
   }
   function barPanel(title, rows){
@@ -474,10 +476,18 @@ html,body{min-height:100%}
     root.appendChild(el("h2","sec-h", "셀러 구성"));
     const pg = el("div","grid2"), pickBox = el("div");
     const countryOf = w => (w.country || "").trim();
-    const drawPies = () => { pg.textContent = ""; pg.appendChild(piePanel("국가별", countryOf, "", onPick)); pg.appendChild(piePanel("지역별", broadRegion, "세부 산지는 마우스를 올리면 보여요", onPick)); };
+    const styleOf = w => (STYLE[w.style] || [""])[0];
+    const grapeOf = w => (w.grape || "").trim();
+    const drawPies = () => {
+      pg.textContent = ""; pg.appendChild(piePanel("국가별", countryOf, "", onPick)); pg.appendChild(piePanel("지역별", broadRegion, "세부 산지는 마우스를 올리면 보여요", onPick));
+      if (!styleDrill) pg.appendChild(piePanel("종류별", styleOf, "", onPick, {drill: k => k, hint: "누르면 품종별로 펼쳐짐"}));
+      else { const sd = styleDrill, back = btn("← 전체 종류", "", () => { styleDrill = null; pieSel = null; onPick(null); });
+        pg.appendChild(piePanel(sd + " · 품종별", grapeOf, "", onPick, {filter: w => styleOf(w) === sd, back, prefix: sd + " · ", unit: "종"})); }
+    };
     function onPick(sel){
+      if (sel && sel.drill){ styleDrill = sel.drill; pieSel = null; }
       drawPies(); pickBox.textContent = ""; if (!sel) return;
-      const items = sortCellar(S.cellar.filter(w => (Number(w.qty) || 0) > 0 && sel.keys.includes(sel.key(w) || "미상")));
+      const items = sortCellar(S.cellar.filter(w => (Number(w.qty) || 0) > 0 && sel.filter(w) && sel.keys.includes(sel.key(w) || "미상")));
       const sec = el("section","panel pick"); const ph = el("div","ph");
       ph.appendChild(el("h2", null, `${sel.label} · ${items.length}종 ${items.reduce((s, w) => s + (Number(w.qty) || 0), 0)}병`));
       ph.appendChild(btn("닫기", "", () => { pieSel = null; onPick(null); })); sec.appendChild(ph);
@@ -497,7 +507,7 @@ html,body{min-height:100%}
       sec.appendChild(list); pickBox.appendChild(sec);
       requestAnimationFrame(() => sec.scrollIntoView({behavior: "smooth", block: "start"}));
     }
-    pieSel = null; drawPies(); root.appendChild(pg); root.appendChild(pickBox);
+    pieSel = null; styleDrill = null; drawPies(); root.appendChild(pg); root.appendChild(pickBox);
     root.appendChild(el("h2","sec-h", "시음 기록 분석"));
     const kp = el("div","kpis");
     const spent = S.cellar.reduce((s, w) => s + (Number(w.price) || 0) * (Number(w.qty) || 0), 0);
