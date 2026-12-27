@@ -209,7 +209,7 @@ html,body{min-height:100%}
     wish: [
       ["name","와인 이름","text",true,"full"],["vintage","빈티지","number"],["style","종류","style"],
       ["target","목표가(원)","number"],["seenPrice","최근 본 가격(원)","number"],["seenAt","본 곳","text"],
-      ["link","판매 링크(https://)","text","","full"],["memo","메모","textarea","","full"]]
+      ["link","판매 링크(https://)","text","","full"],["memo","메모","textarea","","full"],["photo","라벨 사진","photo","","full"]]
   };
   const L5 = ["low","medium(-)","medium","medium(+)","high"], K5 = ["낮음","중(−)","중","중(+)","높음"];
   const SAT = {
@@ -715,13 +715,15 @@ html,body{min-height:100%}
     const save = el("button","btn primary","저장"); save.type = "submit"; acts.appendChild(save); f.appendChild(acts);
     f.onsubmit = async e => {
       e.preventDefault(); if (!editor){ errBox.textContent = "편집 모드에서만 저장할 수 있습니다."; return; }
+      // 폼에 없는 필드(사진·평론가 점수 등)는 기존 값을 그대로 유지
       const out = {};
+      if (item) Object.keys(item).forEach(k => { if (!["_id","createdAt","updatedAt","enriching","sample"].includes(k)) out[k] = item[k]; });
       FIELDS[kind].forEach(([key, , type]) => {
         if (type === "photo"){ if (photoId) out.photo = photoId; return; }
         if (type === "sec") return;
         const n = f.querySelector("#f-" + key); if (!n) return;
         if (type === "check"){ out[key] = n.checked; return; }
-        let v = n.value.trim(); if (v === ""){ return; }
+        let v = n.value.trim(); if (v === ""){ delete out[key]; return; }
         if (NUMS.includes(key)){ v = Number(v); if (isNaN(v)) return; }
         out[key] = v;
       });
