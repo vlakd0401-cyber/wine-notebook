@@ -34,6 +34,19 @@ nav.tabs a[aria-current="page"]{background:var(--claret);color:#fff}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chip{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font:inherit;font-size:13px;font-weight:500;padding:5px 11px;border-radius:999px;cursor:pointer}
 .chip[aria-pressed="true"]{border-color:var(--claret);color:var(--claret);background:var(--claret-soft)}
+.chip .cnt{font-family:var(--f-num);font-size:12px;margin-left:6px;opacity:.8}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{appearance:none;border:0;background:none;font:inherit;font-size:13px;color:var(--ink-2);padding:5px 11px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--claret-soft);color:var(--claret);font-weight:600}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:12px;align-items:center;padding:9px 16px;border-top:1px solid var(--line)}
+.crow:first-child{border-top:0}
+.crow.tap{cursor:pointer}.crow.tap:hover,.crow.tap:focus-visible{background:var(--muted-soft);outline:none}
+.crow .sub{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmeta{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;font-size:12px}
+.crow .qty{font-size:17px;text-align:right}
+@media (max-width:560px){.crow .nm{white-space:normal}.crow{grid-template-columns:minmax(0,1fr) 40px}.cmeta{grid-column:1 / -1;grid-row:2;justify-content:flex-start}}
 input.search{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 .list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;padding:14px 16px;border-top:1px solid var(--line);align-items:start}
@@ -241,6 +254,17 @@ html,body{min-height:100%}
     if (b && b - YEAR <= 1) return ["ready", `지금 마시기 · ${b}년까지`];
     return ["ready", "지금 마시기 좋음"];
   }
+  // 셀러 필터: soon = 지금 마실 수 있고 적기가 2년 안에 끝나는 와인, none = 적기 정보 없음
+  const CF = [["all","전체"],["ready","지금 마시기"],["soon","곧 적기 끝",true],["wait","숙성 중"],["past","적기 지남",true],["none","적기 미확인",true]];
+  function inState(w, k){
+    if (k === "all") return true;
+    const ws = windowState(w);
+    if (k === "none") return !ws;
+    if (k === "soon") return !!ws && ws[0] === "ready" && Number(w.drinkTo) > 0 && Number(w.drinkTo) - YEAR <= 2;
+    return !!ws && ws[0] === k;
+  }
+  let cellarView = "card";
+  try { cellarView = localStorage.getItem("wine-view") === "text" ? "text" : "card"; } catch(e){}
   const totalBottles = () => S.cellar.reduce((s, w) => s + (Number(w.qty) || 0), 0);
   function avg(list){ const v = list.map(x => Number(x.score)).filter(x => !isNaN(x) && x > 0); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
 
@@ -321,16 +345,45 @@ html,body{min-height:100%}
   // ---------- 셀러 ----------
   function renderCellar(root){
     const bar = el("div","bar");
-    [["all","전체"],["ready","지금 마시기"],["wait","숙성 중"],["past","적기 지남"]].forEach(([k, t]) => { const c = el("button","chip", t); c.type = "button"; c.setAttribute("aria-pressed", String(cf === k)); c.addEventListener("click", () => { cf = k; render(); }); bar.appendChild(c); });
+    const have = S.cellar.filter(w => (Number(w.qty) || 0) > 0 || w.sample);
+    const cnt = k => have.filter(w => inState(w, k)).reduce((s, w) => s + (Number(w.qty) || 0), 0);
+    CF.forEach(([k, t, hideZero]) => {
+      const n = cnt(k); if (hideZero && !n && cf !== k) return;
+      const c = el("button","chip", t); c.type = "button"; c.appendChild(el("span","cnt", String(n)));
+      c.setAttribute("aria-pressed", String(cf === k)); c.addEventListener("click", () => { cf = k; render(); }); bar.appendChild(c);
+    });
     bar.appendChild(searchBox());
     const opts = SORTS.filter(s => editor || !s.priv);
     if (!opts.some(s => s.k === sortKey)) sortKey = "window";
     const sl = el("label","sortlab", "정렬"); const sel = el("select","sortsel");
     opts.forEach(s => { const o = el("option", null, s.t); o.value = s.k; o.selected = s.k === sortKey; sel.appendChild(o); });
     sel.addEventListener("change", () => { sortKey = sel.value; try { localStorage.setItem("wine-sort", sortKey); } catch(e){} render(); });
-    sl.appendChild(sel); bar.appendChild(sl); root.appendChild(bar);
-    const list = el("div","list");
-    const items = sortCellar(S.cellar.filter(w => (Number(w.qty) || 0) > 0 || w.sample).filter(match).filter(w => cf === "all" || (windowState(w) || [])[0] === cf));
+    sl.appendChild(sel); bar.appendChild(sl);
+    const vt = el("div","seg"); vt.setAttribute("role","group"); vt.setAttribute("aria-label","보기 방식");
+    [["card","카드"],["text","목록"]].forEach(([k, t]) => { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-pressed", String(cellarView === k)); b.addEventListener("click", () => { cellarView = k; try { localStorage.setItem("wine-view", k); } catch(e){} render(); }); vt.appendChild(b); });
+    bar.appendChild(vt); root.appendChild(bar);
+    const list = el("div","list" + (cellarView === "text" ? " compact" : ""));
+    const items = sortCellar(have.filter(match).filter(w => inState(w, cf)));
+    if (cellarView === "text" && items.length){
+      items.forEach(w => {
+        const r = el("div","crow"); const ws = windowState(w);
+        const a = el("div","cmain"); a.appendChild(nameLine(w)); a.appendChild(el("div","sub", [w.producer, w.region, w.grape].filter(Boolean).join(" · "))); r.appendChild(a);
+        const m = el("div","cmeta");
+        if (ws) m.appendChild(el("span","pill " + ws[0], ws[1]));
+        if (w.wsScore){ const c = el("span","pill crit", String(w.wsScore)); c.title = "평론가 평균 점수"; m.appendChild(c); }
+        if (editor && w.price) m.appendChild(el("span","pill", won(w.price)));
+        if (w.location) m.appendChild(el("span","pill", w.location));
+        r.appendChild(m);
+        const q = el("div","qty", String(Number(w.qty) || 0)); q.appendChild(el("small", null, "병")); r.appendChild(q);
+        if (editor){ r.classList.add("tap"); r.tabIndex = 0; r.title = "눌러서 수정";
+          r.addEventListener("click", () => openForm("cellar", w)); r.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); openForm("cellar", w); } }); }
+        list.appendChild(r);
+      });
+      root.appendChild(list);
+      const gone0 = S.cellar.filter(w => !(Number(w.qty) > 0) && !w.sample);
+      if (gone0.length) root.appendChild(el("p","sub", `다 마신 와인 ${gone0.length}종은 셀러 목록에서 숨겼습니다. 기록은 시음 노트에 남아 있습니다.`));
+      return;
+    }
     if (!items.length) list.appendChild(loaded.cellar ? empty("셀러가 비어 있습니다", editor ? "오른쪽 아래 '+ 추가'로 보유 와인을 넣거나, 채팅에 라벨 사진을 보내면 Claude가 대신 기록합니다." : "아직 등록된 와인이 없습니다.") : empty("불러오는 중", ""));
     items.forEach(w => {
       const r = el("div","row"); r.appendChild(thumb(w));
